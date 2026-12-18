@@ -50,7 +50,10 @@ header.scrolled .htitle{transform:scale(.86)}
 header h1{margin:2px 0 0;font-family:var(--serif);font-weight:700;font-size:30px;line-height:1.05;letter-spacing:.2px}
 header h1 em{font-style:normal;color:var(--gold2)}
 .hact{display:flex;align-items:center;gap:6px;padding-bottom:2px}
-#syncDot{font-size:11.5px;color:var(--mut);white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
+.syncline{appearance:none;-webkit-appearance:none;display:block;width:fit-content;max-width:100%;margin:3px 0 0;padding:0;border:0;background:none;color:var(--txt2);font:600 13.5px/1.35 var(--sans);letter-spacing:.1px;text-align:left;cursor:default}
+.syncline[hidden]{display:none!important}
+.syncline.err{color:var(--gold2);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.syncline:disabled{opacity:1}
 .hbtn{width:40px;height:40px;border-radius:14px;border:1px solid var(--line);background:rgba(22,34,74,.6);display:flex;align-items:center;justify-content:center;color:var(--txt2);transition:transform .15s,background .2s}
 .hbtn:active{transform:scale(.92)}
 .hbtn.on{color:var(--gold2);border-color:rgba(217,180,90,.45)}
@@ -233,7 +236,9 @@ body.selecting .bk .qlu{display:none}
 .vol.read{background:linear-gradient(180deg,#ecd08a,#c49a3c);border-color:#f1d48a;color:#1d1606;font-weight:700}
 .vol.before{background:rgba(217,180,90,.22);border-color:rgba(217,180,90,.55);color:var(--gold2);font-weight:700}
 .vol.envie{border-style:dashed;border-color:var(--gold);color:var(--gold2)}
-.vol.miss{background:none;border-style:dashed;color:#55618a}
+button.vol{font:inherit;font-size:13px;line-height:1.2}
+.vol.miss{background:none;border-style:dashed;color:#9aa6c6;cursor:pointer}
+.missc{color:#9aa6c6}
 .vol.pop{animation:pop .45s var(--spring)}
 .sacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
 .miss-t{font-size:12.5px;margin-top:2px}
@@ -487,7 +492,10 @@ body.selecting .fmt{display:none}
 #nameDlg.on{display:flex}
 #nameDlg .box{width:100%;max-width:380px;padding:20px;border-radius:22px;background:linear-gradient(180deg,#17244d,#0e1736);border:1px solid rgba(217,180,90,.35);box-shadow:0 20px 50px rgba(0,0,0,.6);animation:rise .3s var(--ease)}
 #nameDlg h3{font-family:var(--serif);margin:0 0 4px;font-size:21px}
-@media(max-width:430px){ #syncDot{max-width:24px} }
+@media(max-width:430px){
+  #libBar .chips{flex-wrap:wrap;overflow:visible;margin-left:0;margin-right:0;padding:0 0 2px;row-gap:7px}
+  #libBar .chips .pill{flex:0 0 auto;width:auto;max-width:100%;overflow:visible;text-overflow:clip}
+}
 /* ---------- Grand écran : en-tête et barre d'onglets alignés sur le contenu ---------- */
 @media(min-width:900px){
   header{padding-left:max(18px,calc((100% - 860px)/2 + 16px));padding-right:max(18px,calc((100% - 860px)/2 + 16px))}
@@ -558,6 +566,17 @@ button.pill.dir{padding:7px 11px;font-weight:700;color:var(--gold2)}
 .rdempty button{background:none;border:0;color:var(--gold2);font-weight:700;font-size:13.5px;padding:2px 0;text-decoration:underline}
 .bkbn{margin-top:14px;border:1px solid rgba(240,182,90,.4);background:rgba(240,182,90,.08);border-radius:var(--r);padding:12px 14px;font-size:13.5px}
 .bkbn .row{margin-top:10px;gap:8px}
+.bilan{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:16px;border:1px solid rgba(217,180,90,.45);background:linear-gradient(180deg,rgba(217,180,90,.16),rgba(15,24,54,.88));font-family:var(--serif);font-size:16.5px;color:var(--gold2)}
+.bilan button{flex:none;border:1px solid var(--line2);background:rgba(6,11,29,.5);color:var(--txt2);border-radius:999px;padding:6px 12px;font-family:var(--sans);font-size:13px;font-weight:650}
+.libxhead{grid-column:1/-1;margin:14px 2px 2px;font-family:var(--serif);font-size:16px;color:var(--gold2)}
+.xsrc{margin-top:5px}
+.libfrom{display:inline-block;max-width:100%;font-family:var(--sans);font-size:11px;font-weight:750;letter-spacing:.02em;line-height:1.35;color:#e8eefb;background:rgba(127,178,232,.22);border:1px solid rgba(186,210,242,.7);border-radius:999px;padding:2px 8px;white-space:normal}
+.cnote{margin-top:14px;border:1px solid var(--line);background:rgba(15,24,54,.78);border-radius:14px;padding:12px 14px;text-align:left}
+.cnote .cl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:700}
+.cnote p{margin:6px 0 8px;font-size:13px;color:var(--txt2)}
+.cnote .crows div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px dashed var(--line);font-size:13.5px}
+.cnote .crows span{color:var(--mut);flex:none}
+.cnote q{font-family:var(--serif);font-style:italic;color:var(--txt);quotes:none}
 .mbg{position:fixed;inset:0;z-index:31;background:rgba(3,6,18,.6);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);opacity:0;pointer-events:none;transition:opacity .25s}
 .mbg.on{opacity:1;pointer-events:auto}
 .msheet{position:fixed;left:0;right:0;bottom:0;z-index:32;max-width:520px;margin:0 auto;max-height:92vh;display:flex;flex-direction:column;padding:8px 18px calc(14px + env(safe-area-inset-bottom));border-radius:28px 28px 0 0;background:linear-gradient(180deg,#17244d,#0e1736 30%);border:1px solid rgba(217,180,90,.25);border-bottom:0;box-shadow:0 -20px 50px rgba(0,0,0,.6);transform:translate3d(0,105%,0);visibility:hidden;transition:transform .4s var(--ease),visibility 0s .4s}
@@ -630,8 +649,9 @@ button.pill.dir{padding:7px 11px;font-weight:700;color:var(--gold2)}
 <header id="hdr">
   <div class="hrow">
     <div class="htitle"><div class="eyebrow" id="hEyebrow"></div><h1 id="hTitle">Ma <em>bibliothèque</em></h1></div>
-    <div class="hact"><span id="syncDot"></span><button class="libsw" id="libSw" type="button" aria-label="Changer de bibliothèque"><span class="av" data-lib="l1"></span><span class="av" data-lib="l2"></span></button><button class="hbtn" data-p="data" id="btnSettings" aria-label="Réglages"><svg class="i"><use href="#i-gear"/></svg></button></div>
+    <div class="hact"><button class="libsw" id="libSw" type="button" aria-label="Changer de bibliothèque"><span class="av" data-lib="l1"></span><span class="av" data-lib="l2"></span></button><button class="hbtn" data-p="data" id="btnSettings" aria-label="Réglages"><svg class="i"><use href="#i-gear"/></svg></button></div>
   </div>
+  <button type="button" id="syncLine" class="syncline" hidden></button>
   <div id="libBar">
     <div class="srow"><div class="search"><svg class="i"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Titre, auteur, série, ISBN, résumé…" autocomplete="off" enterkeyhint="search"></div>
       <button class="hbtn" id="btnView" aria-label="Changer d’affichage"><svg class="i"><use href="#i-list"/></svg></button>
@@ -642,6 +662,7 @@ button.pill.dir{padding:7px 11px;font-weight:700;color:var(--gold2)}
       <select class="pill" id="fFormat" aria-label="Format"><option value="">Format</option><option value="papier">Papier</option><option value="kindle">Kindle</option></select>
       <select class="pill" id="fStatus" aria-label="Statut"><option value="">Statut</option><option value="possede">Possédés</option><option value="envie">Liste d’envies</option></select>
       <select class="pill" id="fSeries" aria-label="Série"></select>
+      <button type="button" class="pill" id="fReading" aria-pressed="false">En cours</button>
       <button class="pill" id="btnClearF">Effacer</button>
     </div>
     <div class="sortrow"><span class="small mut">Trier par</span><select class="pill" id="fSort" aria-label="Tri" style="flex:1"><option value="added">Date d’ajout</option><option value="title">Titre</option><option value="author">Auteur</option><option value="series">Série &amp; tome</option><option value="read">Date de lecture</option><option value="rating">Note</option><option value="prio">Priorité (envies)</option></select><button class="pill dir" id="btnSortDir" type="button" aria-label="Inverser l’ordre du tri" title="Inverser l’ordre du tri">↓</button></div>
@@ -888,6 +909,7 @@ button.pill.dir{padding:7px 11px;font-weight:700;color:var(--gold2)}
     <div class="djournal" id="dJournal"></div>
     <div class="dquotes" id="dQuotes"></div>
     <div class="dnotes" id="dNotes"></div>
+    <div id="dConflict"></div>
     <div class="dmeta" id="dMeta"></div>
     <div class="dacts">
       <button class="btn sec" id="dStatus"></button>
@@ -941,7 +963,7 @@ button.pill.dir{padding:7px 11px;font-weight:700;color:var(--gold2)}
 // clé à part (PREMIUM_KEY) : il n'entre pas dans l'export de la bibliothèque.
 const KEY = 'maBibliotheque.v1';
 const DATA_VERSION = 3;
-const APP_VERSION = '4.5.1';
+const APP_VERSION = '4.6.0';
 const TYPES = ['Livre','Manga','BD','Autre'];
 const TYPE_ICON = {Livre:'📕',Manga:'🍥',BD:'💬',Autre:'📄'};
 const STATUS_LBL = {possede:'Possédé',envie:'Liste d’envies'};
@@ -1374,6 +1396,49 @@ function setLibGoals(g,l=curLib){ if(l==='l1') DB.goals=g; else { DB.libs=normLi
 function dropReading(b){ if(b.reading&&!b.reading.re){ if(b.reading.since) b.readStart=b.reading.since; delete b.reading; } }
 function setRead(b,val){ b.read=!!val; b.dateRead=val?(b.dateRead||todayISO()):''; if(val) dropReading(b); else delete b.endExact; b.updatedAt=Date.now(); }
 
+/* ---------- v4.6 : états locaux (jamais dans maBibliotheque.v1, jamais dans le gist ni l'export) ---------- */
+const LOCAL_KEY='maBibliotheque.local';
+function localState(){ try{ const o=JSON.parse(localStorage.getItem(LOCAL_KEY)||'null'); return (o&&typeof o==='object'&&!Array.isArray(o))?o:{}; }catch(e){ return {}; } }
+function localSave(o){ try{ localStorage.setItem(LOCAL_KEY, JSON.stringify(o)); return true; }catch(e){ return false; } }
+function uiNow(){ try{ if(typeof window!=='undefined'&&window.__UI_NOW){ const d=new Date(window.__UI_NOW); if(!isNaN(+d)) return d; } }catch(e){} return new Date(); }
+function fmtHm(t){ const d=new Date(t); if(isNaN(+d)) return ''; return String(d.getHours()).padStart(2,'0')+' h '+String(d.getMinutes()).padStart(2,'0'); }
+function syncLineText(st){ st=st||{}; if(!st.token) return ''; if(st.phase==='sync') return 'Synchro…';
+  if(st.online===false) return 'Hors ligne'+(st.lastSync?(' · '+fmtHm(st.lastSync)):'');
+  if(st.phase==='err') return 'Erreur · réessayer';
+  if(st.phase==='pend') return 'À envoyer';
+  if(st.lastSync) return 'À jour · '+fmtHm(st.lastSync); return ''; }
+/* Décembre : pas de « en retard ». Le mois est 1–12. count = lectures de l'année. */
+function yearPaceLabel(month, diff, count){ const d=Math.round(+diff)||0;
+  if(d>0) return {text:'en avance de '+d, warn:false};
+  if(d<0){ if(+month===12){ const n=Math.max(0,Math.round(+count)||0); return {text:n+' lecture'+(n===1?'':'s'), warn:false}; } return {text:'en retard de '+(-d), warn:true}; }
+  return {text:'pile dans le rythme', warn:false}; }
+function yearRecap(date, books){ const d=date instanceof Date?date:new Date(date); if(isNaN(+d)||d.getMonth()!==0) return null;
+  const y=d.getFullYear()-1; let n=0; for(const b of books||[]) if(b&&b.read&&typeof b.dateRead==='string'&&b.dateRead.startsWith(y+'-')) n++;
+  return n?{year:y, n}:null; }
+function bilanOpen(store, rec){ return !!(rec&&!(store&&+store.bilan===rec.year)); }
+const CONFLICT_FIELDS=[['notes','Note'],['rating','Étoiles'],['title','Titre'],['author','Auteur'],['series','Série'],['volume','Tome'],['status','Statut'],['read','Lu'],['dateRead','Date de lecture'],['genre','Genre'],['summary','Résumé'],['format','Format'],['pages','Pages'],['isbn','ISBN'],['type','Type']];
+function shownField(b,k){ if(!b) return ''; const v=b[k];
+  if(k==='read') return v?'oui':'non';
+  if(k==='status') return v==='envie'?'Liste d’envies':'Possédé';
+  if(k==='format') return v==='kindle'?'Kindle':'Papier';
+  if(k==='rating') return (v>=1&&v<=5)?String(v):'';
+  if(v==null||v==='') return ''; return String(v).trim(); }
+/* Avis seulement : la fiche la plus récente a déjà gagné (mergeDB inchangé). since = dernière synchro réussie. */
+function discardedEdits(localBooks, mergedBooks, since){ since=+since||0; if(!(since>0)) return [];
+  const win=new Map(); for(const b of mergedBooks||[]) if(b&&typeof b.id==='string') win.set(b.id,b);
+  const out=[];
+  for(const loc of localBooks||[]){ if(!loc||typeof loc.id!=='string') continue; const w=win.get(loc.id); if(!w||w===loc) continue;
+    const lu=+loc.updatedAt||0, wu=+w.updatedAt||0; if(!(lu>since&&wu>=lu)) continue;
+    const fields=[]; for(const [k,label] of CONFLICT_FIELDS){ const a=shownField(loc,k), c=shownField(w,k); if(a!==c) fields.push({k,label,local:a.slice(0,240)}); }
+    if(fields.length) out.push({id:loc.id, at:lu, fields}); }
+  return out; }
+function mergeConflictStore(store, notices){ const o=Object.assign({}, (store&&typeof store==='object'&&!Array.isArray(store))?store:{});
+  const c=Object.assign({}, o.conflicts||{});
+  for(const n of notices||[]){ if(!n||typeof n.id!=='string'||!Array.isArray(n.fields)||!n.fields.length) continue;
+    c[n.id]={at:+n.at||0, fields:n.fields.map(f=>({label:String(f.label||'').slice(0,40), local:String(f.local||'').slice(0,240)}))}; }
+  o.conflicts=c; return o; }
+function missingWishDraft(seriesName, volume, lib, type){ return {type:TYPES.includes(type)?type:'Manga', format:'papier', title:'', author:'', series:String(seriesName||'').replace(/\s+/g,' ').trim(), volume:volume, status:'envie', lib:LIB_IDS.includes(lib)?lib:'l1', read:false}; }
+
 /* ---------- Agrégats ---------- */
 function readsIn(ym,list=LB()){ return list.filter(b=>b.read&&b.dateRead&&b.dateRead.slice(0,7)===ym); }
 function countCat(list){ const r={livres:0,mangas:0,autres:0,total:list.length}; list.forEach(b=>r[CAT(b)]++); return r; }
@@ -1794,11 +1859,11 @@ async function gistLite(token,id){ if(!id) return null;
       return {id:g.id,updated_at:typeof g.updated_at==='string'?g.updated_at:'',files,lite:true}; }
     if(!list||list.length<100) return null; }
   return null; }
-let syncing=false, syncAgain=false, syncTimer=null;
+let syncing=false, syncAgain=false, syncTimer=null, syncPhase='';
 function gistRev(g){ if(!g||!g.files) return ''; const f=g.files[GIST_FILE]; return String(g.updated_at||'')+'|'+String(f&&f.raw_url||'')+'|'+String(f&&f.size!=null?f.size:''); }
 async function syncNow(opts={}){
   const c=syncCfg(); if(!c.token){ setSyncStatus('Aucun jeton enregistré : colle ton jeton GitHub ci-dessus.','red'); return false; }
-  if(syncing){ syncAgain=true; return false; } syncing=true; clearTimeout(syncTimer); setSyncStatus('Synchronisation en cours…'); setDot('⏳ synchro…');
+  if(syncing){ syncAgain=true; return false; } syncing=true; syncPhase='sync'; clearTimeout(syncTimer); setSyncStatus('Synchronisation en cours…'); renderDot();
   const btn=$('btnSync'); if(btn) btn.disabled=true;
   try{
     let gist=null;
@@ -1828,7 +1893,7 @@ async function syncNow(opts={}){
         if(!validImport(remote2)) throw new SyncError('Le fichier du gist n’a pas le format attendu.');
         phAbsorb(remote2); migrate(remote2);
         snapshot=JSON.parse(JSON.stringify(DB));
-        merged=mergeDB(snapshot, remote2);
+        remote=remote2; merged=mergeDB(snapshot, remote2);
         gist=g2; txt=txt2;
         plan=phIdbOk?phPlan(gist,merged):{files:{},more:false};
         body={files:Object.assign({[GIST_FILE]:{content:JSON.stringify(merged)}},plan.files)};
@@ -1837,21 +1902,35 @@ async function syncNow(opts={}){
     }
     if(gist){ if(!same) await gh(c.token,'/gists/'+encodeURIComponent(gist.id),{method:'PATCH',body}); c.gistId=gist.id; }
     else { const g=await gh(c.token,'/gists',{method:'POST',body:Object.assign({description:'Ma bibliothèque – données (gist secret, ne pas rendre public)',public:false},body)}); c.gistId=g.id; }
+    const localBooks=snapshot&&snapshot.books; const mergedBooks=merged&&merged.books; const since=c.lastSync||0;
     DB=mergeDB(merged,DB); // conserve une éventuelle saisie faite pendant la synchro
     if(phIdbOk&&gist) await phPull(gist,DB).catch(()=>0); if(plan.more) syncAgain=true;
     save(); const c2=syncCfg(); c2.gistId=c.gistId; c2.lastSync=Date.now(); saveSyncCfg(c2);
-    renderAll(); setSyncStatus('Synchronisé ✔','green'); setTimeout(relAutoCheck,1500); if(!opts.silent) toast('Synchronisation réussie');
+    if(remote) rememberDiscards(localBooks, mergedBooks, DB.books, since);
+    renderAll(); syncPhase='ok'; setSyncStatus('Synchronisé ✔','green'); setTimeout(relAutoCheck,1500); if(!opts.silent) toast('Synchronisation réussie');
     return true;
   }catch(e){
     const m=e instanceof SyncError? e.message : 'Erreur inattendue pendant la synchronisation : '+e.message;
     if(c.gistId!==syncCfg().gistId){ const c3=syncCfg(); c3.gistId=c.gistId; saveSyncCfg(c3); }
-    setSyncStatus(m,'red'); if(!opts.silent) toast(m); return false;
+    syncPhase='err'; setSyncStatus(m,'red'); if(!opts.silent) toast(m); return false;
   }finally{ syncing=false; if(btn) btn.disabled=false; renderDot(); if(syncAgain){ syncAgain=false; scheduleSync(1500); } }
 }
 // Après une modification : envoi groupé au bout de 15 s (si synchro auto activée)
-function scheduleSync(ms=15000){ const c=syncCfg(); if(!c.token||!c.auto) return; clearTimeout(syncTimer); setDot('● à synchroniser'); syncTimer=setTimeout(()=>syncNow({silent:true}).then(renderSync),ms); }
-function setDot(t){ $('syncDot').textContent=t; }
-function renderDot(){ const c=syncCfg(); setDot(!c.token?'':(/red/.test($('syncMsg').className)?'⚠️ synchro':(c.lastSync?'☁️ '+fmtTime(c.lastSync):''))); }
+function scheduleSync(ms=15000){ const c=syncCfg(); if(!c.token||!c.auto) return; clearTimeout(syncTimer); syncPhase='pend'; renderDot(); syncTimer=setTimeout(()=>syncNow({silent:true}).then(renderSync),ms); }
+function rememberDiscards(localBooks, mergedBooks, finalBooks, since){
+  const fin=new Map((finalBooks||[]).filter(b=>b&&b.id).map(b=>[b.id,b]));
+  const mb=new Map((mergedBooks||[]).filter(b=>b&&b.id).map(b=>[b.id,b]));
+  const notes=discardedEdits(localBooks, mergedBooks, since).filter(n=>{ const f=fin.get(n.id), m=mb.get(n.id); return f&&m&&(f.updatedAt||0)<=(m.updatedAt||0); });
+  if(!notes.length) return;
+  localSave(mergeConflictStore(localState(), notes));
+}
+function renderDot(){ const c=syncCfg(); const el=$('syncLine'); if(!el) return;
+  const txt=syncLineText({token:!!c.token, phase:syncing?'sync':syncPhase, online:navigator.onLine!==false, lastSync:c.lastSync||0});
+  if(!txt){ el.hidden=true; el.textContent=''; el.className='syncline'; el.disabled=true; el.removeAttribute('aria-label'); return; }
+  el.hidden=false; el.textContent=txt;
+  const err=!syncing&&navigator.onLine!==false&&syncPhase==='err';
+  el.className='syncline'+(err?' err':''); el.disabled=!err;
+  if(err) el.setAttribute('aria-label','Erreur de synchronisation, réessayer'); else el.removeAttribute('aria-label'); }
 function fmtTime(t){ const d=new Date(t); return (toISO(d)===todayISO()?'':dFR(toISO(d)).slice(0,5)+' ')+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
 function fmtDT(t){ const d=new Date(t); return dFR(toISO(d))+' à '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
 function setSyncStatus(msg,cls){ const el=$('syncMsg'); if(el){ el.textContent=msg||''; el.className='small '+(cls||'mut'); } }
@@ -1872,11 +1951,13 @@ function initSync(){
     await useToken(t); });
   $('btnTokReuse').addEventListener('click',async()=>{ const t=otherToken(); if(t) await useToken(t); });
   $('btnSync').addEventListener('click',async()=>{ await syncNow(); renderSync(); });
-  $('btnTokForget').addEventListener('click',()=>{ if(!confirm('Oublier le jeton sur cet appareil ? (les données restent sur l’appareil et dans le gist)')) return; const c=syncCfg(); c.token=''; saveSyncCfg(c); clearTimeout(syncTimer); renderSync(); setSyncStatus('Jeton supprimé de cet appareil.'); renderDot(); });
+  $('btnTokForget').addEventListener('click',()=>{ if(!confirm('Oublier le jeton sur cet appareil ? (les données restent sur l’appareil et dans le gist)')) return; const c=syncCfg(); c.token=''; saveSyncCfg(c); clearTimeout(syncTimer); syncPhase=''; renderSync(); setSyncStatus('Jeton supprimé de cet appareil.'); renderDot(); });
+  $('syncLine').addEventListener('click',()=>{ if(syncPhase==='err'&&!syncing&&navigator.onLine!==false) syncNow().then(renderSync); });
   $('syncAuto').addEventListener('change',e=>{ const c=syncCfg(); c.auto=e.target.checked; saveSyncCfg(c); });
   $('btnTokShow').addEventListener('click',()=>{ const i=$('syncToken'); i.type=i.type==='password'?'text':'password'; });
   document.addEventListener('visibilitychange',()=>{ const c=syncCfg(); if(document.visibilityState==='visible'&&c.token&&c.auto&&Date.now()-c.lastSync>60000) syncNow({silent:true}).then(renderSync); });
-  window.addEventListener('online',()=>scheduleSync(2000));
+  window.addEventListener('online',()=>{ renderDot(); scheduleSync(2000); });
+  window.addEventListener('offline',()=>renderDot());
   // l'app reste ouverte des jours sur un téléphone : au retour, recalcule « ce mois-ci » si le jour a changé
   let lastDay=todayISO(); const dayCheck=()=>{ if(todayISO()!==lastDay){ lastDay=todayISO(); renderAll(); $('hEyebrow').textContent=eyebrowFor(curPage); } };
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') dayCheck(); }); setInterval(dayCheck,60000);
@@ -2087,6 +2168,8 @@ function msClick(e){ const t=e.target; if(t.closest('[data-ms="close"]')){ close
 /* sauvegarde : rappel d'export */
 function bkAge(){ const t=uiPref('lastExport',0)||uiPref('bkSince',0); return t?Math.floor((Date.now()-t)/864e5):0; }
 function noteExport(){ setUiPref('lastExport',Date.now()); setUiPref('bkSnooze',0); renderBackup(); if(curPage==='home') renderHome(); }
+function bilanBannerHTML(list){ const rec=yearRecap(uiNow(), list); if(!bilanOpen(localState(), rec)) return '';
+  return `<div class="bilan" id="bilanBanner"><span>Bilan ${rec.year} · ${rec.n} lecture${rec.n>1?'s':''}</span><button type="button" id="bilanClose" aria-label="Fermer le bilan">Fermer</button></div>`; }
 function bkBannerHTML(){ if(!DB.books.length) return ''; const d=bkAge(); if(d<30||Date.now()<uiPref('bkSnooze',0)) return '';
   return `<div class="bkbn st" style="--i:1" id="bkBanner"><b>Pense à sauvegarder.</b> ${uiPref('lastExport',0)?'Dernier export JSON il y a '+d+' jours.':'Aucun export JSON depuis '+d+' jours.'} Un fichier de secours, en plus de la synchro, ça rassure.<div class="row"><button class="btn sm" type="button" data-bk="export">Exporter maintenant</button><button class="btn ghost sm" type="button" data-bk="later">Plus tard</button></div></div>`; }
 function serTile(g,i){ const cov=g.books.filter(b=>coverUrl(b)).slice(0,3); const pick=(cov.length>=3?cov:[...cov,...g.books.filter(b=>!cov.includes(b))]).slice(0,3);
@@ -2095,16 +2178,18 @@ function renderHome(){
   const now=new Date(), ym=todayISO().slice(0,7), y=ym.slice(0,4); const c=countCat(readsIn(ym)); const nm=goalNoManga(), gc=goalCnt(readsIn(ym)); const prev=goalCnt(readsIn(ymAdd(ym,-1)));
   const yr=goalCnt(LB().filter(b=>b.read&&b.dateRead.startsWith(y))); const gm=goalM(), gy=goalY();
   const doy=Math.floor((now-new Date(now.getFullYear(),0,1))/864e5)+1, exp=gy*doy/(((+y%4===0&&+y%100!==0)||+y%400===0)?366:365), diff=Math.round(yr-exp);
+  const pace=gy?yearPaceLabel(uiNow().getMonth()+1, diff, yr):null;
   const own=LB().filter(b=>b.status==='possede'); const ownR=own.filter(b=>b.read).length; const rd=LB().filter(b=>b.read).length;
   const left=gm-gc;
-  let h=`<div class="hero st" id="heroMonth" style="--i:0"><div class="hgrid"><div>
+  let h=bilanBannerHTML(LB());
+  h+=`<div class="hero st" id="heroMonth" style="--i:0"><div class="hgrid"><div>
     <div class="eyebrow">${MOIS_L[+ym.slice(5)-1]} ${y}</div>
     <div class="num"><span class="big" id="heroCount" data-count="${gc}">${gc}</span>${gm?`<span class="of">/ ${gm}</span>`:''}</div>
     <div class="lbl">lecture${gc>1?'s':''} ce mois-ci${nm?' (hors mangas)':''}</div>
     <div class="split">${c.livres} livre${c.livres>1?'s':''} · ${c.mangas} manga${c.mangas>1?'s':''}${c.autres?' · '+c.autres+' BD/autre':''}</div>
     <div class="prev">Mois dernier : ${prev}</div></div>${gm?ringHTML(gc,gm,118,'objectif'):''}</div>
     <div class="goalmsg">${gm?(left>0?`✦ Encore <b>${left}</b>&nbsp;lecture${left>1?'s':''} pour atteindre ton objectif de ${gm}`:`✨ Objectif du mois atteint${left<0?' (+'+(-left)+')':''} — bravo !`):'Aucun objectif mensuel : règle-le dans ⚙️ Réglages.'}</div>
-    <div class="ybar"><div class="t"><span>Objectif ${y}${gy?` · <span style="color:${diff>=0?'var(--gold2)':'var(--warn)'}">${diff>0?'en avance de '+diff:diff<0?'en retard de '+(-diff):'pile dans le rythme'}</span>`:''}</span><span>Total ${y} : <b>${yr}</b>${gy?' / '+gy:''}</span></div><div class="bar"><i data-p="${gy?Math.min(1,yr/gy).toFixed(3):0}"></i></div></div></div>`;
+    <div class="ybar"><div class="t"><span>Objectif ${y}${pace?` · <span id="yearPace" style="color:${pace.warn?'var(--warn)':'var(--gold2)'}">${esc(pace.text)}</span>`:''}</span><span>Total ${y} : <b>${yr}</b>${gy?' / '+gy:''}</span></div><div class="bar"><i data-p="${gy?Math.min(1,yr/gy).toFixed(3):0}"></i></div></div></div>`;
   h+=relHomeCard();
   h+=`<div class="kstrip st" style="--i:1">${[['possédés',own.length,''],['lus',rd,''],['% lus',own.length?Math.round(ownR/own.length*100):0,' %'],['envies',LB().length-own.length,'']].map(([k,v,s])=>`<div class="k"><b data-count="${v}" data-suf="${s}">${v}${s}</b><small>${k}</small></div>`).join('')}</div>`;
   h+=bkBannerHTML();
@@ -2140,15 +2225,30 @@ function applySortPref(){ const p=sortPref(); if($('fSort')) $('fSort').value=p.
 const HAY=new WeakMap();
 function searchHay(b){ const c=HAY.get(b), sig=b.updatedAt+'|'+b.title+'|'+b.series+'|'+b.volume+'|'+String(b.summary||'').length+'|'+String(b.notes||'').length;
   if(c&&c.sig===sig) return c.h; const h=norm([bookLabel(b),b.author,b.series,b.isbn,b.genre,b.notes,b.summary,b.format==='kindle'?'kindle':'',b.volume!=null?'t'+b.volume+' tome '+b.volume:'',(b.quotes||[]).map(x=>x.text).join(' ')].join(' ')); HAY.set(b,{sig,h}); return h; }
+function readingOn(){ const b=$('fReading'); return !!(b&&b.classList.contains('set')); }
+function setReadingFilter(on){ const b=$('fReading'); if(!b) return; b.classList.toggle('set',!!on); b.setAttribute('aria-pressed',on?'true':'false'); }
+function activeFilters(){ const q=norm($('q').value); let words=null;
+  if(q) words=q.split(/\s+/).filter(Boolean).map(w=>{ if(/^[\d-]+x?$/i.test(w)&&/\d{4}/.test(w)){ w=w.replace(/-/g,''); if(isbnValid(w.toUpperCase())) w=isbn13(w); } return w; });
+  return {t:$('fType').value, r:$('fRead').value, s:$('fStatus').value, se:$('fSeries').value, fo:$('fFormat').value, reading:readingOn(), words}; }
+function bookPasses(b, f, lib){ if(f.fo&&b.format!==f.fo) return false; if(f.t&&b.type!==f.t) return false; if(f.reading&&!b.reading) return false;
+  if(f.r==='b'){ if(!(b.read&&!b.dateRead)) return false; } else if(f.r!==''&&(b.read?'1':'0')!==f.r) return false;
+  if(f.s&&b.status!==f.s) return false;
+  if(f.se){ if(f.se==='__none'){ if(b.series) return false; } else if(serKey(b.series, lib)!==f.se) return false; }
+  if(f.words){ const h=searchHay(b); if(!f.words.every(w=>h.includes(w))) return false; } return true; }
 function libFiltered(){
-  const q=norm($('q').value), t=$('fType').value, r=$('fRead').value, s=$('fStatus').value, se=$('fSeries').value, fo=$('fFormat').value; const sp=sortPref(); const so=sp.k;
-  let l=LB().filter(b=>(!fo||b.format===fo)&&(!t||b.type===t)&&(r===''||(r==='b'?(b.read&&!b.dateRead):(b.read?'1':'0')===r))&&(!s||b.status===s)&&(!se||(se==='__none'?!b.series:serKey(b.series)===se)));
-  if(q){ const words=q.split(/\s+/).map(w=>{ if(/^[\d-]+x?$/i.test(w)&&/\d{4}/.test(w)){ w=w.replace(/-/g,''); if(isbnValid(w.toUpperCase())) w=isbn13(w); } return w; }); l=l.filter(b=>{ const h=searchHay(b); return words.every(w=>h.includes(w)); }); }
+  const f=activeFilters(); const sp=sortPref(); const so=sp.k;
+  let l=LB().filter(b=>bookPasses(b,f,curLib));
   const bySer=(a,b)=>coll.compare(a.series||'~',b.series||'~')||(a.volume??1e9)-(b.volume??1e9)||coll.compare(bookLabel(a),bookLabel(b));
   const base={added:(a,b)=>a.addedAt-b.addedAt, title:(a,b)=>coll.compare(bookLabel(a),bookLabel(b)), author:(a,b)=>coll.compare(a.author||'~',b.author||'~'),
     series:(a,b)=>coll.compare(a.series||'~',b.series||'~')||(a.volume??1e9)-(b.volume??1e9), read:(a,b)=>(a.dateRead||'').localeCompare(b.dateRead||''), rating:(a,b)=>(a.rating||0)-(b.rating||0), prio:(a,b)=>(a.prio||9)-(b.prio||9)||(a.price??1e9)-(b.price??1e9)}[so]||bySer;
   const dir=sp.dir; return l.sort((a,b)=>{ const c=base(a,b); return c?dir*c:bySer(a,b); });
 }
+function crossLibHits(){ const f=activeFilters(); if(!f.words) return []; const lib=otherLib(); const g=Object.assign({},f,{se:''});
+  return LB(lib).filter(b=>bookPasses(b,g,lib)).sort((a,b)=>coll.compare(bookLabel(a),bookLabel(b))); }
+function fitFilterPills(){ let probe=fitFilterPills.p; if(!probe){ probe=document.createElement('span'); probe.setAttribute('aria-hidden','true'); probe.style.cssText='position:absolute;left:-9999px;top:0;white-space:nowrap;visibility:hidden'; document.body.appendChild(probe); fitFilterPills.p=probe; }
+  for(const id of ['fType','fRead','fFormat','fStatus','fSeries']){ const el=$(id); if(!el||!el.options||!el.options.length) continue;
+    const t=(el.options[el.selectedIndex]||{}).text||''; probe.style.font=getComputedStyle(el).font; probe.textContent=t;
+    el.style.width=(Math.ceil(probe.getBoundingClientRect().width)+56)+'px'; } }
 const LIB_PAGE=60; let libLimit=LIB_PAGE;
 function relShort(r){ if(!r) return ''; const today=todayISO(); if(r.length===10){ const d=new Date(r+'T12:00:00'); return (r>today?'Sort le ':'Sorti le ')+d.toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:r.slice(0,4)===today.slice(0,4)?undefined:'numeric'}); }
   if(r.length===7) return (r>today.slice(0,7)?'Sort en ':'Sorti en ')+MOIS_L[+r.slice(5,7)-1]+' '+r.slice(0,4); return (r>today.slice(0,4)?'Sort en ':'Sorti en ')+r; }
@@ -2158,10 +2258,11 @@ function wishText(l){ const lines=l.filter(b=>b.status==='envie').map(b=>{ const
 async function wishShare(){ const txt=wishText(libFiltered());
   if(matchMedia('(pointer:coarse)').matches&&navigator.share){ try{ await navigator.share({title:'Ma liste d’envies',text:txt}); return; }catch(e){ if(e&&e.name==='AbortError') return; } }
   try{ await navigator.clipboard.writeText(txt); toast('Liste copiée : colle-la où tu veux'); }catch(e){ download('liste-envies.txt',txt,'text/plain;charset=utf-8'); } }
-function libTile(b,i){
+function libTile(b,i,o){ o=o||{};
   const chips=[b.series?esc(b.series)+(b.volume!=null?' · T'+f(b.volume,1):''):null,b.status==='envie'&&b.release?'<span class="rlz'+(b.release>todayISO()?'':' out')+'">'+esc(relShort(b.release))+'</span>':null,b.genre?esc(b.genre):null,b.reading?'En cours':null,b.status==='envie'&&b.prio?'Priorité '+PRIO_LBL[b.prio]:null,b.status==='envie'&&b.price!=null?'≤ '+f(b.price,2)+' €':null,b.read?readLabel(b):null,b.isbn?'ISBN '+esc(b.isbn):null].filter(Boolean);
-  return `<div class="bk st${b.read?' read':''}${selIds.has(b.id)?' sel':''}" data-id="${esc(b.id)}" style="--i:${i}">${coverHTML(b)}
-    <div class="info" data-act="open"><div class="tt">${esc(bookLabel(b))}</div><div class="ta">${esc(b.author||'')}</div>
+  const src=o.cross?`<div class="xsrc"><span class="libfrom">${esc(libName(libOf(b)))}</span></div>`:'';
+  return `<div class="bk st${b.read?' read':''}${selIds.has(b.id)?' sel':''}${o.cross?' xlib':''}" data-id="${esc(b.id)}"${o.cross?' data-xlib="1"':''} style="--i:${i}">${coverHTML(b)}
+    <div class="info" data-act="open"><div class="tt">${esc(bookLabel(b))}</div><div class="ta">${esc(b.author||'')}</div>${src}
       <div class="meta"><span class="tag ${b.type}">${b.type}</span>${b.format==='kindle'?' <span class="tag kindle">Kindle</span>':''}${b.status==='envie'?' <span class="tag envie">Envie</span>':''} ${b.rating?`<span class="stars">${stars(b.rating)}</span>`:''}<div>${chips.map(c=>`<span class="chip">${c}</span>`).join('')}</div></div></div>
     <div class="lacts">${qluHTML(b)}${b.status==='envie'?`<button class="iconbtn" data-act="buy" aria-label="Passer en possédé">${ico('cart')}</button>`:''}<button class="iconbtn" data-act="del" aria-label="Supprimer">${ico('trash')}</button></div></div>`; }
 function renderLib(){
@@ -2169,14 +2270,17 @@ function renderLib(){
   $('fSeries').innerHTML='<option value="">Série</option><option value="__none">Hors série</option>'+groups.map(g=>`<option value="${esc(g.key)}">${esc(g.name)} (${g.books.length})</option>`).join('');
   $('fSeries').value=groups.some(g=>g.key===sel)||sel==='__none'?sel:'';
   ['fType','fRead','fStatus','fSeries','fFormat'].forEach(id=>$(id).classList.toggle('set',!!$(id).value)); paintSortDir();
-  const l=libFiltered(); const rd=l.filter(b=>b.read).length; $('btnWishShare').classList.toggle('hidden',!($('fStatus').value==='envie'&&l.length));
-  $('libCount').textContent=l.length+' / '+LB().length+' · '+rd+' lu'+(rd>1?'s':'');
+  const l=libFiltered(); const cross=document.body.classList.contains('selecting')?[]:crossLibHits(); const rd=l.filter(b=>b.read).length; $('btnWishShare').classList.toggle('hidden',!($('fStatus').value==='envie'&&l.length));
+  $('libCount').textContent=l.length+' / '+LB().length+' · '+rd+' lu'+(rd>1?'s':'')+(cross.length?' · '+cross.length+' dans « '+libName(otherLib())+' »':'');
   $('libHint').textContent=document.body.classList.contains('selecting')?'Touche les couvertures à sélectionner':'';
   const box=$('libList'); box.className=libView==='list'?'liblist':'libgrid';
   $('btnView').innerHTML=ico(libView==='list'?'grid':'list'); $('btnView').setAttribute('aria-label',libView==='list'?'Afficher en grille':'Afficher en liste');
-  if(!LB().length){ box.className=''; box.innerHTML=`<div class="empty">${SVG_EMPTY}<h3>Aucun livre</h3><p>Touche le bouton doré <b>+</b> pour scanner, chercher un ISBN ou ajouter une série.</p></div>`; return; }
-  box.innerHTML=l.length? l.slice(0,libLimit).map(libTile).join('')+(l.length>libLimit?`<div class="more" style="grid-column:1/-1"><button class="btn sec sm" id="btnMore">Afficher plus (${l.length-libLimit})</button></div>`:'')
-    : `<div class="empty" style="grid-column:1/-1">${SVG_EMPTY}<h3>Aucun résultat</h3><p>Essaie un autre mot ou efface les filtres.</p><button class="btn sec sm" data-clear="1">Effacer les filtres</button></div>`;
+  const xh=cross.length?`<div class="libxhead">Dans « ${esc(libName(otherLib()))} »</div>`+cross.slice(0,40).map((b,i)=>libTile(b,i,{cross:true})).join(''):'';
+  if(!LB().length&&!cross.length){ box.className=''; box.innerHTML=`<div class="empty">${SVG_EMPTY}<h3>Aucun livre</h3><p>Touche le bouton doré <b>+</b> pour scanner, chercher un ISBN ou ajouter une série.</p></div>`; fitFilterPills(); return; }
+  const more=l.length>libLimit?`<div class="more" style="grid-column:1/-1"><button class="btn sec sm" id="btnMore">Afficher plus (${l.length-libLimit})</button></div>`:'';
+  box.innerHTML=(l.length?l.slice(0,libLimit).map(libTile).join('')+more:'')+xh
+    || `<div class="empty" style="grid-column:1/-1">${SVG_EMPTY}<h3>Aucun résultat</h3><p>Essaie un autre mot ou efface les filtres.</p><button class="btn sec sm" data-clear="1">Effacer les filtres</button></div>`;
+  fitFilterPills();
 }
 function setSelecting(on){ if(on) hideToast(); document.body.classList.toggle('selecting',on); $('selBar').setAttribute('aria-hidden',!on); $('btnSelect').classList.toggle('on',on); if(!on){ selIds.clear(); } updSel(); if(curPage==='lib') renderLib(); }
 function updSel(){ $('selN').textContent=selIds.size; $('selCopy').textContent='Copier vers '+libName(otherLib()); $('selCopy').title='Copier dans « '+libName(otherLib())+' »'; ['selBefore','selToday','selUnread','selDel','selPapier','selKindle','selCopy'].forEach(id=>$(id).disabled=!selIds.size); }
@@ -2302,14 +2406,14 @@ function renderSeries(){
       <div class="row" style="gap:8px"><button class="btn sm" data-sug="yes">Fusionner sous « ${esc(s.big.name)} »</button><button class="btn ghost sm" data-sug="no">Non</button></div></div>`).join('')+(gs.length? gs.map((g,gi)=>{ const p=g.den?g.read/g.den:0;
     const cov=g.books.filter(b=>coverUrl(b)).slice(0,3); const pick=(cov.length>=3?cov:[...cov,...g.books.filter(b=>!cov.includes(b))]).slice(0,3);
     const items=[...g.books.map(b=>{ const s=readState(b); return [b.volume??1e9,`<button class="vol${s==='date'?' read':s==='before'?' before':''}${b.status==='envie'?' envie':''}" data-vol="${esc(b.id)}" title="${esc(bookLabel(b))}${b.read?' – '+readLabel(b):''}">${b.volume!=null?f(b.volume,1):'•'}</button>`]; }),
-      ...(g.missing.length<=MISS_INLINE||serMissOpen.has(g.key)?g.missing.slice(0,300):[]).map(v=>[v,`<span class="vol miss" title="Tome ${v} manquant">${v}</span>`])].sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('');
+      ...(g.missing.length<=MISS_INLINE||serMissOpen.has(g.key)?g.missing.slice(0,300):[]).map(v=>[v,`<button type="button" class="vol miss" data-miss="${v}" aria-label="Ajouter le tome ${v} aux envies">${v}</button>`])].sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('');
     const nm=g.missing.length, mOpen=serMissOpen.has(g.key), mTxt=compactRange(g.missing);
     const unread=g.books.filter(b=>!b.read).length;
     return `<div class="serc st" data-ser="${esc(g.key)}" style="--i:${gi}"><div class="top"><div class="stack">${pick.map(b=>coverHTML(b,{noact:1,badges:false})).join('')}</div>
       <div style="min-width:0;flex:1"><div class="nm">${esc(g.name)}</div><div class="au">${esc(g.author)}</div><span class="tag ${g.type}">${g.type}</span></div></div>
       <div class="prog"><span>${g.owned} possédé${g.owned>1?'s':''}${g.wish?' · '+g.wish+' envie'+(g.wish>1?'s':''):''}${g.total?' · '+g.total+' tomes parus':''}</span><b>${g.read}/${g.den} lus</b></div>
       <div class="bar"><i data-p="${p.toFixed(3)}"></i></div>
-      <div class="miss-t">${nm?`<span class="orange">${nm} manquant${nm>1?'s':''} : ${esc(!mOpen&&mTxt.length>90&&mTxt.lastIndexOf(',',88)>0?mTxt.slice(0,mTxt.lastIndexOf(',',88))+'…':mTxt)}</span>${nm>MISS_INLINE?` <a href="#" class="misst" data-sact="miss" aria-expanded="${mOpen}">${mOpen?'masquer':'afficher'}</a>`:''}`:'<span class="mut">Aucun tome manquant'+(g.total?'':' (indique le nombre total de tomes pour vérifier)')+'</span>'}</div>
+      <div class="miss-t">${nm?`<span class="missc">${nm} manquant${nm>1?'s':''} : ${esc(!mOpen&&mTxt.length>90&&mTxt.lastIndexOf(',',88)>0?mTxt.slice(0,mTxt.lastIndexOf(',',88))+'…':mTxt)}</span>${nm>MISS_INLINE?` <a href="#" class="misst" data-sact="miss" aria-expanded="${mOpen}">${mOpen?'masquer':'afficher'}</a>`:''}`:'<span class="mut">Aucun tome manquant'+(g.total?'':' (indique le nombre total de tomes pour vérifier)')+'</span>'}</div>
       ${serRelLine(g,relM[g.key])}
       ${g.variants.length>1?`<div class="small mut vari">Écrit de ${g.variants.length} façons : ${g.variants.slice(0,4).map(n=>'« '+esc(n)+' »').join(', ')} · <a href="#" data-sact="unify">uniformiser</a></div>`:''}
       <div class="vols">${items}</div>
@@ -2318,10 +2422,18 @@ function renderSeries(){
   animateRings($('serList'),prev.b.length?prev:null);
   restoreSerScroll(serAnchor); // après le re-rendu complet (hauteurs réelles), sinon la synchro fait remonter la page
 }
+function addMissingWish(g,v){ v=Math.round(+v);
+  if(!g||!Number.isInteger(v)||v<1||v>2000) return;
+  if(LB().some(b=>b.series&&serKey(b.series)===g.key&&b.volume===v)){ toast('Ce tome est déjà dans la série'); return; }
+  const now=Date.now(); const genre=(g.books.find(b=>b.genre)||{}).genre||'';
+  const b=normBook(Object.assign({id:uid(),addedAt:now,updatedAt:now}, missingWishDraft(g.name,v,curLib,g.type), {author:g.author||'', genre:genre}));
+  DB.books.push(b); commit(); haptic(8); renderAll();
+  toast('Tome '+f(v,1)+' ajouté aux envies',{label:'Annuler',fn:()=>{ const x=getBook(b.id); if(x) delBooks([x]); }}); }
 function seriesClick(e){
   const sg=e.target.closest('[data-sug]'); if(sg){ const c=sg.closest('.sugg'); const gs=seriesGroups(); const src=gs.find(x=>x.key===c.dataset.src), dst=gs.find(x=>x.key===c.dataset.dst);
     if(sg.dataset.sug==='yes'){ if(src&&dst) mergeSeries(src,dst); } else { const no=uiPref('serNo',[]); no.push(curLib+'|'+c.dataset.pk); setUiPref('serNo',no.slice(-300)); haptic(5); renderSeries(); } return; }
   const box=e.target.closest('[data-ser]'); if(!box) return; const g=seriesGroups().find(x=>x.key===box.dataset.ser); if(!g) return;
+  const miss=e.target.closest('[data-miss]'); if(miss){ addMissingWish(g,+miss.dataset.miss); return; }
   const v=e.target.closest('[data-vol]');
   if(v){ const b=getBook(v.dataset.vol); if(!b) return; const pop=()=>{ renderAll(); const nb=$('serList').querySelector(`[data-vol="${CSS.escape(b.id)}"]`); if(nb&&!RM()) nb.classList.add('pop'); };
     if(b.read){ setRead(b,false); commit(); haptic(8); toast(bookLabel(b)+' : non lu'); pop(); } else openReadPick([b],pop); return; }
@@ -2341,7 +2453,7 @@ function seriesClick(e){
   else if(act==='rename') openSeriesRename(g);
   else if(act==='merge') openMergeDlg(g);
   else if(act==='unify'){ e.preventDefault(); const undo=renameSeriesKeys([g.key],g.name); renderAll(); toast('Nom uniformisé : « '+g.name+' »',undo?{label:'Annuler',fn:undo}:null); }
-  else if(act==='list'){ ['q','fType','fRead','fStatus','fFormat'].forEach(id=>$(id).value=''); show('lib'); $('fSeries').value=g.key; $('fSort').value='series'; renderLib(); }
+  else if(act==='list'){ ['q','fType','fRead','fStatus','fFormat'].forEach(id=>$(id).value=''); setReadingFilter(false); show('lib'); $('fSeries').value=g.key; $('fSort').value='series'; renderLib(); }
   else if(act==='next'){ const b=g.books.find(x=>!x.read&&x.status==='possede')||g.books.find(x=>!x.read); if(!b) return; openReadPick([b],()=>renderAll(),{sub:'Tome suivant de « '+g.name+' »'}); }
   else if(act==='allread'){ const l=g.books.filter(b=>!b.read); if(!l.length) return;
     openReadPick(l,()=>renderAll(),{title:'Tout « '+g.name+' » lu quand ?',sub:l.length+' tome'+(l.length>1?'s':'')+' non lu'+(l.length>1?'s':'')+' · « Lu (avant) » si tu ne sais plus'}); }
@@ -2559,6 +2671,7 @@ function renderDetail(){
   $('dSummary').innerHTML=b.summary?`<h3>Résumé</h3><p>${esc(b.summary)}</p>`:`<h3>Résumé</h3><p class="phint">Pas encore de résumé pour ce livre.</p>`+(b.isbn?`<button type="button" class="btn sec sm" id="dSumFind" style="margin-top:8px">Chercher un résumé</button>`:`<p class="phint">Touche ✎ en haut pour l’ajouter à la main.</p>`);
   $('dJournal').innerHTML=journalHTML(b); $('dQuotes').innerHTML=quotesHTML(b);
   $('dNotes').textContent=b.notes||'';
+  $('dConflict').innerHTML=conflictHTML(b.id);
   $('dMeta').innerHTML=[['Statut',STATUS_LBL[b.status]],b.isbn?['ISBN',esc(b.isbn)]:null,b.pages?['Pages',b.pages]:null,['Ajouté le',dFR(toISO(new Date(b.addedAt)))],b.rating?['Note',stars(b.rating)]:null,...(b.status==='envie'?[b.prio?['Priorité',PRIO_LBL[b.prio]]:null,b.price!=null?['Prix cible',f(b.price,2)+' €']:null,b.url?['Lien','<a href="'+esc(b.url)+'" target="_blank" rel="noopener noreferrer" style="color:var(--gold2)">Ouvrir</a>']:null]:[])].filter(Boolean).map(([k,v])=>`<div><span>${k}</span><span>${v}</span></div>`).join('');
   $('dStatus').innerHTML=b.status==='envie'?ico('cart')+'Je l’ai acheté':'Mettre en liste d’envies';
   $('dSeries').classList.toggle('hidden',!b.series);
@@ -2610,8 +2723,12 @@ function detailAction(b,da){ const a=da.dataset.da, now=Date.now();
     const pg=parseInt($('qPage').value,10); const q={id:uid(),text:tx.slice(0,2000),at:now}; if(pg>0) q.page=Math.min(pg,99999);
     b.quotes=(b.quotes||[]).concat([q]); b.updatedAt=now; commit(); haptic(6); renderDetail(); toast('Citation ajoutée'); }
   else if(a==='qdel'){ const snap=snapOf(b); b.quotes=(b.quotes||[]).filter(x=>x.id!==da.dataset.q); if(!b.quotes.length) delete b.quotes; b.updatedAt=now; commit(); renderDetail(); toast('Citation supprimée',{label:'Annuler',fn:()=>restoreBook(snap)}); } }
+function conflictHTML(id){ const n=localState().conflicts&&localState().conflicts[id]; if(!n||!Array.isArray(n.fields)||!n.fields.length) return '';
+  const rows=n.fields.map(f=>`<div><span>${esc(f.label)}</span><q>${esc(f.local||'—')}</q></div>`).join('');
+  return `<div class="cnote" id="dConflictBox"><div class="cl">Valeur écartée</div><p>Une synchro a gardé la fiche la plus récente. Celle notée ici, sur cet appareil, n’a pas été retenue.</p><div class="crows">${rows}</div><button type="button" class="btn ghost sm" id="dConflictOk">C’est noté</button></div>`; }
 function detailClick(e){
   const b=getBook(detailId); if(!b) return; const t=e.target;
+  if(t.closest('#dConflictOk')){ const o=localState(); if(o.conflicts) delete o.conflicts[b.id]; localSave(o); renderDetail(); return; }
   const da=t.closest('[data-da]'); if(da){ detailAction(b,da); return; }
   if(t.closest('#dClose')){ closeDetail(); return; }
   if(t.closest('#dEdit')){ closeDetail(true); openEdit(b); return; }
@@ -2783,11 +2900,11 @@ function renderLibSw(){ const ini=libInitials();
   $('libSeg').classList.toggle('r',curLib==='l2');
   $('libSeg').querySelectorAll('button').forEach(b=>{ const on=b.dataset.lib===curLib; b.textContent=libName(b.dataset.lib); b.classList.toggle('on',on); b.setAttribute('aria-selected',on); });
   $('btnLibRename').setAttribute('aria-label','Renommer « '+libName()+' »'); }
-function setLib(l,o={}){ if(!LIB_IDS.includes(l)) return; if(l===curLib){ renderLibSw(); return; }
+function setLib(l,o={}){ if(!LIB_IDS.includes(l)) return; if(l===curLib){ renderLibSw(); if(o.then) o.then(); return; }
   curLib=l; setUiPref('lib',l); haptic(8);
   if(detailOpen()) closeDetail(true); if(sheetOpen()){ fillForm(null); closeSheet(); } if(document.body.classList.contains('selecting')) setSelecting(false);
   $('fSeries').value=''; libLimit=LIB_PAGE; applySortPref(); renderLibSw();
-  const go=()=>{ if(curPage==='lib') $('hTitle').innerHTML=esc(libName()); homeAnimated=false; if(curPage==='stats') statsGrow=true; renderAll(); const pg=$('p-'+curPage); if(pg) countUp(pg); };
+  const go=()=>{ if(curPage==='lib') $('hTitle').innerHTML=esc(libName()); homeAnimated=false; if(curPage==='stats') statsGrow=true; renderAll(); const pg=$('p-'+curPage); if(pg) countUp(pg); if(o.then) o.then(); };
   const m=$('main'); clearTimeout(setLib._t);
   if(RM()) go(); else { m.classList.add('swfade','switching'); setLib._t=setTimeout(()=>{ go(); window.scrollTo(0,0); m.classList.remove('switching'); setLib._t=setTimeout(()=>m.classList.remove('swfade'),200); },170); }
   if(curPage!=='home'&&!o.quiet) toast('Bibliothèque « '+libName()+' »'); }
@@ -2847,6 +2964,7 @@ function itemClick(e){
   const bk=e.target.closest('[data-bk]'); if(bk){ if(bk.dataset.bk==='export') $('btnExpJson').click(); else { setUiPref('bkSnooze',Date.now()+14*864e5); renderHome(); } return; }
   const go=e.target.closest('[data-go]'); if(go){ e.preventDefault(); show(go.dataset.go); return; }
   if(e.target.closest('#btnHomeAdd')){ openAdd('manual'); return; } if(e.target.closest('#btnHomeScan')){ openAdd('scan'); return; }
+  if(e.target.closest('#bilanClose')){ const rec=yearRecap(uiNow(), LB()); if(rec){ const o=localState(); o.bilan=rec.year; localSave(o); } const el=$('bilanBanner'); if(el) el.remove(); return; }
   if(e.target.closest('#btnMore')){ libLimit+=LIB_PAGE; renderLib(); return; }
   if(e.target.closest('[data-clear]')){ clearFilters(); return; }
   const st=e.target.closest('.sertile'); if(st){ const k=st.dataset.ser; show('series'); setTimeout(()=>{ const el=$('serList').querySelector(`[data-ser="${CSS.escape(k)}"]`); if(el) el.scrollIntoView({behavior:RM()?'auto':'smooth',block:'start'}); },60); return; }
@@ -2856,17 +2974,17 @@ function itemClick(e){
   if(act==='read'){ toggleRead(b,a); }
   else if(act==='buy'){ b.status='possede'; b.updatedAt=Date.now(); commit(); toast('Passé en « Possédé »',!b.read&&!b.reading?startAct(b):null); renderAll(); }
   else if(act==='del'){ delBook(b); }
-  else if(act==='open'){ openDetail(b,row.querySelector('.cv')); }
+  else if(act==='open'){ if(row.dataset.xlib==='1'&&libOf(b)!==curLib){ const id=b.id; setLib(libOf(b),{quiet:true, then:()=>{ const nb=getBook(id); if(nb){ const cv=document.querySelector('#libList [data-id="'+CSS.escape(id)+'"] .cv'); openDetail(nb, cv); } }}); return; } openDetail(b,row.querySelector('.cv')); }
 }
 // Suppression immédiate + « Annuler » pendant 7 s (la pierre tombale est retirée et le livre restauré avec une date plus récente : la synchro le garde).
 function delBooks(list){ list=list.filter(Boolean); if(!list.length) return false; const now=Date.now(); const ids=new Set(list.map(b=>b.id)); const copies=list.map(b=>JSON.parse(JSON.stringify(b)));
   const photos=list.map(b=>b&&b.photo).filter(phKeyOk);
-  DB.books=DB.books.filter(x=>!ids.has(x.id)); ids.forEach(id=>DB.tomb.b[id]=now); commit(); renderAll(); haptic(12);
+  DB.books=DB.books.filter(x=>!ids.has(x.id)); const loc=localState(); let locCh=false; ids.forEach(id=>{ DB.tomb.b[id]=now; if(loc.conflicts&&loc.conflicts[id]){ delete loc.conflicts[id]; locCh=true; } }); if(locCh) localSave(loc); commit(); renderAll(); haptic(12);
   if(photos.length) setTimeout(()=>phPruneKeys(photos), 7500); // après le délai « Annuler » du toast (7 s)
   toast(list.length===1?'« '+bookLabel(list[0])+' » supprimé':list.length+' livres supprimés',{label:'Annuler',fn:()=>{ const t=Date.now(); for(const c of copies){ delete DB.tomb.b[c.id]; if(!getBook(c.id)) DB.books.push(normBook(Object.assign(c,{updatedAt:t}))); } commit(); renderAll(); toast(copies.length===1?'Suppression annulée':copies.length+' livres restaurés'); }});
   return true; }
 function delBook(b){ return delBooks([b]); }
-function clearFilters(){ ['q','fType','fRead','fStatus','fSeries','fFormat'].forEach(id=>$(id).value=''); saveSortPref({k:'added',dir:SORT_DEF.added}); $('fSort').value='added'; libLimit=LIB_PAGE; renderLib(); }
+function clearFilters(){ ['q','fType','fRead','fStatus','fSeries','fFormat'].forEach(id=>$(id).value=''); setReadingFilter(false); saveSortPref({k:'added',dir:SORT_DEF.added}); $('fSort').value='added'; libLimit=LIB_PAGE; renderLib(); }
 
 /* ---------- Init ---------- */
 async function init(){
@@ -2896,6 +3014,7 @@ async function init(){
   ympOn($('dYmp'),v=>{ const b=getBook(detailId); if(!b) return; if(b.read&&b.dateRead===v){ renderDetail(); return; } applyRead([b],v,()=>{ renderDetail(); renderSoon(300); }); });
   $('q').addEventListener('input',()=>{ libLimit=LIB_PAGE; renderLib(); }); $('qs').addEventListener('input',renderSeries);
   ['fType','fRead','fStatus','fSeries','fSort','fFormat'].forEach(id=>$(id).addEventListener('change',()=>{ libLimit=LIB_PAGE; renderLib(); }));
+  $('fReading').addEventListener('click',()=>{ setReadingFilter(!readingOn()); libLimit=LIB_PAGE; renderLib(); });
   $('fSort').addEventListener('change',()=>{ const k=$('fSort').value; saveSortPref({k,dir:SORT_DEF[k]||1}); libLimit=LIB_PAGE; renderLib(); });
   $('btnSortDir').addEventListener('click',()=>{ const p=sortPref(); saveSortPref({k:p.k,dir:-p.dir}); libLimit=LIB_PAGE; haptic(4); renderLib(); });
   ['fsType','fsState'].forEach(id=>$(id).addEventListener('change',renderSeries));
