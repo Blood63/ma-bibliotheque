@@ -17,7 +17,7 @@ const sandbox = {
   window: {}, navigator: {}, setTimeout, clearTimeout, toast() {}, scheduleSync() {}, curLib: 'l1'
 };
 vm.createContext(sandbox);
-vm.runInContext("'use strict';\n" + code + '\n;globalThis.__T={baseKey,serKey,isbn13,isoDate,mergeDB,normBook,normGoals,migrate,emptyDB,phKeyOk,phWanted,phPlan,phKeyOfFile,phFile,isThumb,safeImg,setDB:d=>{DB=d;},getDB:()=>DB,pending:()=>pendingCorrupt,save,load,tombstoneMissing,playReferrer,gbPauseMs,stable,PH,applyStart,applyPage,applyFinish,applyStop,daysBetween,readDays,premiumAccess,grantOwnerPremiumIfExisting,PREMIUM_KEY,KEY};', sandbox, { filename: 'index.html' });
+vm.runInContext("'use strict';\n" + code + '\n;globalThis.__T={baseKey,serKey,isbn13,isoDate,mergeDB,normBook,normGoals,migrate,emptyDB,phKeyOk,phWanted,phPlan,phKeyOfFile,phFile,isThumb,safeImg,setDB:d=>{DB=d;},getDB:()=>DB,pending:()=>pendingCorrupt,save,load,tombstoneMissing,playReferrer,gbPauseMs,stable,PH,applyStart,applyPage,applyFinish,applyStop,daysBetween,readDays,premiumAccess,grantOwnerPremiumIfExisting,PREMIUM_KEY,KEY,LOCAL_KEY,localState,localSave,fmtHm,syncLineText,yearPaceLabel,yearRecap,bilanOpen,discardedEdits,mergeConflictStore,missingWishDraft,DATA_VERSION};', sandbox, { filename: 'index.html' });
 const A = sandbox.__T;
 
 let n = 0, fail = 0;
@@ -296,11 +296,77 @@ t('load : JSON illisible ou books non tableau — pas d’écrasement immédiat'
   assert.ok(Array.isArray(JSON.parse(sandbox.localStorage.getItem(A.KEY)).books));
 });
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-t('service worker : réponses ok seulement, cache v21, appli 4.5.1', () => {
+t('service worker : réponses ok seulement, cache v22, appli 4.6.0', () => {
   assert.ok(!/r\.type\s*===\s*['"]opaque['"]/.test(sw));
   assert.ok(/if\s*\(\s*r\.ok\s*\)/.test(sw));
-  assert.strictEqual((sw.match(/const CACHE = '([^']+)'/) || [])[1], 'ma-bibliotheque-v21');
-  assert.strictEqual((html.match(/const APP_VERSION = '([^']+)'/) || [])[1], '4.5.1');
+  assert.strictEqual((sw.match(/const CACHE = '([^']+)'/) || [])[1], 'ma-bibliotheque-v22');
+  assert.strictEqual((html.match(/const APP_VERSION = '([^']+)'/) || [])[1], '4.6.0');
+  assert.strictEqual(A.DATA_VERSION, 3);
+});
+
+/* ---- v4.6 : lot 2 (rythme, bilan, synchro lisible, conflit local, envie en 1 tap) ---- */
+t('v4.6 : décembre sans « retard », les autres mois inchangés', () => {
+  const dec = A.yearPaceLabel(12, -4, 7);
+  assert.strictEqual(dec.text, '7 lectures'); assert.strictEqual(dec.warn, false); assert.ok(!/retard/i.test(dec.text));
+  assert.strictEqual(A.yearPaceLabel(12, -1, 1).text, '1 lecture');
+  assert.strictEqual(A.yearPaceLabel(12, 0, 3).text, 'pile dans le rythme');
+  assert.strictEqual(A.yearPaceLabel(12, 2, 9).text, 'en avance de 2');
+  const juin = A.yearPaceLabel(6, -4, 7);
+  assert.strictEqual(juin.text, 'en retard de 4'); assert.strictEqual(juin.warn, true);
+  assert.strictEqual(A.yearPaceLabel(1, -2, 0).warn, true);
+});
+t('v4.6 : bilan de janvier seulement, et seulement s’il y a des lectures', () => {
+  const books = [{ read: true, dateRead: '2025-03-01' }, { read: true, dateRead: '2025-11-02' }, { read: true, dateRead: '2026-01-04' }, { read: false, dateRead: '2025-02-01' }, { read: true, dateRead: '' }];
+  const jan = A.yearRecap(new Date(2026, 0, 15, 12), books);
+  assert.ok(jan && jan.year === 2025 && jan.n === 2, JSON.stringify(jan));
+  assert.strictEqual(A.yearRecap(new Date(2026, 11, 15, 12), books), null);
+  assert.strictEqual(A.yearRecap(new Date(2026, 0, 2, 12), [{ read: true, dateRead: '2024-05-01' }]), null);
+  assert.strictEqual(A.bilanOpen({}, jan), true);
+  assert.strictEqual(A.bilanOpen({ bilan: 2025 }, jan), false);
+  assert.strictEqual(A.bilanOpen({ bilan: 2024 }, jan), true);
+});
+t('v4.6 : ligne de synchro (heure locale)', () => {
+  const t0 = Date.UTC(2026, 0, 15, 14, 5);
+  const hm = A.fmtHm(t0);
+  const d = new Date(t0);
+  assert.strictEqual(hm, String(d.getHours()).padStart(2, '0') + ' h ' + String(d.getMinutes()).padStart(2, '0'));
+  assert.match(hm, /^\d{2} h \d{2}$/);
+  assert.strictEqual(A.syncLineText({ token: 0 }), '');
+  assert.strictEqual(A.syncLineText({ token: 1, phase: 'sync', online: true, lastSync: t0 }), 'Synchro…');
+  assert.strictEqual(A.syncLineText({ token: 1, phase: 'err', online: false, lastSync: t0 }), 'Hors ligne · ' + hm);
+  assert.strictEqual(A.syncLineText({ token: 1, phase: 'err', online: true, lastSync: t0 }), 'Erreur · réessayer');
+  assert.strictEqual(A.syncLineText({ token: 1, phase: 'ok', online: true, lastSync: t0 }), 'À jour · ' + hm);
+  assert.strictEqual(A.syncLineText({ token: 1, phase: 'pend', online: true, lastSync: t0 }), 'À envoyer');
+});
+t('v4.6 : la fiche la plus récente gagne, l’écart est hors données', () => {
+  const mk = (o, u) => A.normBook(Object.assign({ id: 'n1', title: 'N', author: 'A', type: 'Livre', status: 'possede', notes: 'ancienne', addedAt: 1, updatedAt: u }, o));
+  const local = mk({ notes: 'note locale' }, 50);
+  const remote = mk({ notes: 'note distante' }, 80);
+  const L = A.emptyDB(), R = A.emptyDB();
+  L.books = [local]; R.books = [remote];
+  const merged = A.mergeDB(L, R);
+  assert.strictEqual(merged.books[0].notes, 'note distante');
+  assert.ok(!('conflicts' in merged) && !('bilan' in merged));
+  assert.strictEqual(JSON.stringify(merged).includes('note locale'), false);
+  const lost = A.discardedEdits(L.books, merged.books, 10);
+  assert.strictEqual(lost.length, 1);
+  assert.strictEqual(lost[0].fields.find(f => f.k === 'notes').local, 'note locale');
+  assert.strictEqual(A.discardedEdits(L.books, merged.books, 50).length, 0, 'modif déjà synchronisée : pas d’avis');
+  assert.strictEqual(A.mergeDB(R, L).books[0].notes, 'note distante');
+  const winLocal = A.emptyDB(), oldRemote = A.emptyDB();
+  winLocal.books = [mk({ notes: 'je garde' }, 90)]; oldRemote.books = [mk({ notes: 'périmée' }, 40)];
+  const kept = A.mergeDB(winLocal, oldRemote);
+  assert.strictEqual(kept.books[0].notes, 'je garde');
+  assert.strictEqual(A.discardedEdits(winLocal.books, kept.books, 10).length, 0);
+  const store = A.mergeConflictStore({}, lost);
+  assert.strictEqual(store.conflicts.n1.fields[0].local, 'note locale');
+  assert.notStrictEqual(A.LOCAL_KEY, A.KEY);
+  assert.ok(!A.LOCAL_KEY.startsWith(A.KEY));
+  A.localSave(store);
+  assert.ok(sandbox.localStorage.getItem(A.LOCAL_KEY).includes('note locale'));
+  assert.ok(!String(sandbox.localStorage.getItem(A.KEY) || '').includes('note locale'));
+  const wish = A.normBook(Object.assign({ id: 'w', addedAt: 1, updatedAt: 2 }, A.missingWishDraft('Saga', 4, 'l1', 'Manga')));
+  assert.strictEqual(wish.status, 'envie'); assert.strictEqual(wish.volume, 4); assert.strictEqual(wish.series, 'Saga'); assert.strictEqual(wish.type, 'Manga');
 });
 
 (async () => {

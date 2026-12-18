@@ -58,7 +58,7 @@ function DBFIX(n = 60) { const now = Date.now(), D = 864e5, books = [];
   out.push('1. Chargement, version, pages');
   { const ctx = await br.createBrowserContext(), p = await page(ctx); await seed(p);
     const st = await p.evaluate(() => ({v:APP_VERSION, n:DB.books.length, title:document.title}));
-    ok(VER === '4.5.1' && SWC === 'ma-bibliotheque-v21', 'version 4.5.1 et cache ma-bibliotheque-v21', {VER, SWC});
+    ok(VER === '4.6.0' && SWC === 'ma-bibliotheque-v22', 'version 4.6.0 et cache ma-bibliotheque-v22', {VER, SWC});
     ok(VER && st.v === VER, 'version de l\'application = version du code (' + VER + ')', st); ok(/^ma-bibliotheque-v\d+$/.test(SWC || ''), 'cache du service worker : ' + SWC); ok(st.n === 60, '60 livres fictifs chargés', st.n);
     for (const pg of ['home', 'lib', 'series', 'stats', 'data', 'home']) { await p.evaluate(x => show(x), pg); await W(250); }
     await p.evaluate(() => { openDetail(getBook('fx3')); }); await W(700); const d = await p.evaluate(() => ({open:document.body.classList.contains('detail-open'), t:document.getElementById('dTitle').textContent})); ok(d.open && /Roman fictif/.test(d.t), 'fiche détail d\'un livre ouverte', d);
@@ -152,7 +152,7 @@ function DBFIX(n = 60) { const now = Date.now(), D = 864e5, books = [];
   { const ctx = await br.createBrowserContext(), p = await page(ctx); await seed(p, DBFIX(3));
     await p.evaluate(() => { localStorage.removeItem('maBibliotheque.v1.backup.auto'); localStorage.setItem('maBibliotheque.v1', '{"books":"non"}'); });
     await p.reload({waitUntil:'networkidle0'});
-    await p.waitForFunction(() => document.getElementById('verInfo') && /4\.5\.1/.test(document.getElementById('verInfo').textContent), {timeout:8000});
+    await p.waitForFunction(v => { const el=document.getElementById('verInfo'); return !!(el && el.textContent.includes('v'+v)); }, {timeout:8000}, VER);
     const bad = await p.evaluate(() => ({n:DB.books.length, raw:localStorage.getItem('maBibliotheque.v1.illisible'), saved:localStorage.getItem('maBibliotheque.v1')}));
     ok(bad.n === 0 && bad.raw === '{"books":"non"}' && JSON.parse(bad.saved).books.length === 0, 'JSON illisible sans sauvegarde : copie brute gardée, base vide seulement ensuite', bad);
     const bkDb = await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('maBibliotheque.v1')); d.books = [{id:'sauve', title:'Restauré', type:'Livre', status:'possede', lib:'l1', addedAt:1, updatedAt:1}]; return d; });
@@ -310,6 +310,101 @@ function DBFIX(n = 60) { const now = Date.now(), D = 864e5, books = [];
     try { await cdp.detach(); } catch (e) {}
     ok(!cache.entries.some(e => /nocache500/.test(e.url)) && cache.entries.some(e => /okcache777/.test(e.url) && e.status === 200) && paused.some(x => x.startsWith('500')), 'réponse 500 non mise en cache, réponse ok mise en cache', {cache, paused});
     ok(p.errs.length === 0, 'cache SW : aucune erreur JS', p.errs); await ctx.close(); }
+
+  // ---------- 7. Lot 2 v4.6 : tomes, synchro, bilan, filtres, conflit ----------
+  out.push('7. Lot 2 v4.6 (407 px)');
+  { const ctx = await br.createBrowserContext(), p = await page(ctx);
+    await p.setViewport({width:407, height:900, isMobile:true, hasTouch:true, deviceScaleFactor:1});
+    const now = Date.now();
+    const bk = (o) => Object.assign({lib:'l1', type:'Livre', format:'papier', title:'', author:'Auteur', series:'', volume:null, isbn:'', cover:'', genre:'Roman', status:'possede', read:false, dateRead:'', rating:0, notes:'', summary:'', addedAt:now, updatedAt:now}, o);
+    const db = {version:3, books:[
+      bk({id:'s1', type:'Manga', series:'Saga Manquante', volume:1, title:'Saga Manquante 1'}),
+      bk({id:'s3', type:'Manga', series:'Saga Manquante', volume:3, title:'Saga Manquante 3'}),
+      bk({id:'a1', title:'Alpha unique côté un', author:'Un'}),
+      bk({id:'b1', lib:'l2', title:'Alpha unique côté deux', author:'Deux'}),
+      bk({id:'r1', title:'Lecture en cours', reading:{since:'2026-01-02', page:4, at:now}, read:false}),
+      bk({id:'y1', title:'Lu en 2025', read:true, dateRead:'2025-06-01'})
+    ], series:{}, goals:{monthly:5, yearly:400, updatedAt:1}, libs:{l1:{name:'Bibliothèque 1', nameAt:1}, l2:{name:'Bibliothèque 2', nameAt:1}}, tomb:{b:{}}, mergeLog:[]};
+    await seed(p, db);
+    await p.evaluate(() => { saveSyncCfg({token:'ghp_testtokenxxxx', gistId:'abc', lastSync:Date.UTC(2026,0,15,14,5), auto:false}); syncPhase='ok'; renderDot(); });
+    const line = await p.evaluate(() => { const el=document.getElementById('syncLine'), h=document.getElementById('hTitle').getBoundingClientRect(), r=el.getBoundingClientRect(); return {t:el.textContent, w:r.width, below:r.top>=h.bottom-2, hidden:el.hidden, dis:el.disabled}; });
+    ok(/^À jour · \d{2} h \d{2}$/.test(line.t) && line.w>80 && line.below && !line.hidden, 'ligne de synchro lisible sous le titre', line);
+    await p.setOfflineMode(true); await p.evaluate(() => renderDot());
+    const off = await p.evaluate(() => document.getElementById('syncLine').textContent);
+    ok(/^Hors ligne · \d{2} h \d{2}$/.test(off), 'hors ligne : heure lisible', off);
+    await p.setOfflineMode(false);
+    await p.evaluate(() => { syncPhase='err'; renderDot(); window.syncNow=async()=>{ window.__retry=1; syncPhase='ok'; renderDot(); return true; }; });
+    const err = await p.evaluate(() => { const el=document.getElementById('syncLine'); return {t:el.textContent, dis:el.disabled}; });
+    ok(err.t==='Erreur · réessayer' && err.dis===false, 'erreur cliquable pour réessayer', err);
+    await p.click('#syncLine'); await W(200);
+    ok(await p.evaluate(()=>window.__retry===1 && document.getElementById('syncLine').textContent.startsWith('À jour')), 'clic sur « réessayer » relance la synchro');
+
+    await p.evaluate(() => { window.__UI_NOW='2026-01-15T12:00:00'; show('home'); });
+    await W(300);
+    const ban = await p.evaluate(() => { const el=document.getElementById('bilanBanner'); return el?el.textContent:''; });
+    ok(/Bilan 2025 · 1 lecture/.test(ban) && !/retard/.test(ban), 'janvier : bandeau Bilan 2025', ban);
+    await p.click('#bilanClose'); await W(100);
+    const closed = await p.evaluate(() => ({gone:!document.getElementById('bilanBanner'), bilan:localState().bilan, inDb:!!JSON.parse(localStorage.getItem('maBibliotheque.v1')).bilan, key:localStorage.getItem('maBibliotheque.local')&&!localStorage.getItem('maBibliotheque.v1.sync')?.includes('bilan')}));
+    ok(closed.gone && closed.bilan===2025 && !closed.inDb, 'fermeture du bilan mémorisée hors données', closed);
+    await p.evaluate(() => { window.__UI_NOW='2026-12-20T12:00:00'; DB.books.forEach(b=>{ if(b.read && b.dateRead && b.dateRead.startsWith('2026')) b.dateRead='2020-01-01'; }); renderHome(); });
+    const dec = await p.evaluate(() => { const el=document.getElementById('yearPace'); const c=getComputedStyle(el).color; return {t:el.textContent, c}; });
+    ok(/^\d+ lectures?$/.test(dec.t.trim()) && !/retard/i.test(dec.t) && dec.c!=='rgb(240, 182, 90)', 'décembre : formulation sans « retard » ni orange', dec);
+    await p.evaluate(() => { window.__UI_NOW='2026-06-15T12:00:00'; renderHome(); });
+    const juin = await p.evaluate(() => document.getElementById('yearPace').textContent);
+    ok(/en retard de \d+/.test(juin), 'juin : « en retard » conservé', juin);
+
+    await p.evaluate(() => show('lib')); await W(250);
+    const pills = await p.evaluate(() => { const box=document.querySelector('#libBar .chips').getBoundingClientRect(); const els=[...document.querySelectorAll('#libBar .chips .pill')];
+      const tops=[...new Set(els.map(el=>Math.round(el.getBoundingClientRect().top)))];
+      const clipped=els.filter(el=>{ const r=el.getBoundingClientRect(); return r.left<box.left-1||r.right>box.right+1||r.width<8; }).map(el=>el.id||el.textContent.trim());
+      const labels=els.map(el=>el.options?el.options[el.selectedIndex].text.trim():el.textContent.trim());
+      return {tops:tops.length, clipped, labels, box:Math.round(box.width)}; });
+    ok(pills.labels.includes('Statut') && pills.labels.includes('Série') && pills.labels.includes('Effacer') && pills.labels.includes('En cours') && pills.tops>=2 && pills.clipped.length===0, 'pastilles sur deux lignes, aucune tronquée', pills);
+    await p.click('#fReading'); await W(200);
+    const enc = await p.evaluate(() => ({on:document.getElementById('fReading').classList.contains('set'), ids:[...document.querySelectorAll('#libList .bk')].map(el=>el.dataset.id), all:libFiltered().every(b=>!!b.reading)}));
+    ok(enc.on && enc.all && enc.ids.includes('r1') && !enc.ids.includes('a1'), 'pastille En cours filtre les lectures', enc);
+    await p.evaluate(() => { setReadingFilter(false); document.getElementById('q').value='alpha unique'; renderLib(); });
+    await W(150);
+    const cross = await p.evaluate(() => ({n:document.querySelectorAll('#libList .bk').length, pill:(document.querySelector('#libList [data-xlib="1"] .libfrom')||{}).textContent||'', ids:[...document.querySelectorAll('#libList .bk')].map(el=>el.dataset.id)}));
+    ok(cross.ids.includes('a1') && cross.ids.includes('b1') && cross.pill==='Bibliothèque 2', 'recherche : l’autre bibliothèque avec pastille', cross);
+    await p.click('#libList [data-xlib="1"] .cv'); await W(700);
+    const opened = await p.evaluate(() => ({lib:curLib, open:document.body.classList.contains('detail-open'), t:document.getElementById('dTitle').textContent}));
+    ok(opened.lib==='l2' && opened.open && /côté deux/.test(opened.t), 'ouvrir un résultat bascule vers sa bibliothèque', opened);
+    await p.keyboard.press('Escape'); await W(400);
+
+    await p.evaluate(() => new Promise(res => { document.getElementById('q').value=''; setLib('l1', {quiet:true, then:()=>{ show('series'); res(); }}); })); await W(400);
+    const miss = await p.evaluate(() => { const a=document.querySelector('.vol.miss'), b=document.querySelector('.missc'); const rgb=el=>el?getComputedStyle(el).color:''; return {n:document.querySelectorAll('.vol.miss').length, vol:rgb(a), txt:rgb(b), label:a?a.getAttribute('aria-label'):''}; });
+    ok(miss.n>=1 && miss.vol==='rgb(154, 166, 198)' && miss.txt==='rgb(154, 166, 198)' && /envies/.test(miss.label||''), 'tomes manquants en #9aa6c6, ajout en 1 tap annoncé', miss);
+    await p.click('.vol.miss'); await W(250);
+    const added = await p.evaluate(() => { const b=DB.books.find(x=>x.status==='envie' && x.volume===2); const toast=document.getElementById('toast'); return {ok:!!b && b.series==='Saga Manquante', toast:toast.textContent, btn:!!toast.querySelector('.tact')}; });
+    ok(added.ok && /envies/.test(added.toast) && added.btn, 'tome manquant ajouté aux envies, toast Annuler', added);
+    await p.evaluate(() => document.querySelector('#toast .tact').click()); await W(250);
+    const undone = await p.evaluate(() => !DB.books.some(x=>x.status==='envie' && x.volume===2 && !DB.tomb.b[x.id]));
+    ok(undone, 'Annuler retire le tome ajouté');
+    ok(p.errs.length===0, 'lot 2 UI : aucune erreur JS', p.errs); await ctx.close(); }
+
+  { const GHS = require('./fakegh')(); const ctxA = await br.createBrowserContext(), ctxB = await br.createBrowserContext();
+    const A = await page(ctxA, GHS), B = await page(ctxB, GHS);
+    await A.setViewport({width:407, height:900, isMobile:true, hasTouch:true});
+    const base = {version:3, books:[{id:'fx5', lib:'l1', type:'Livre', format:'papier', title:'Roman partagé', author:'A', series:'', volume:null, isbn:'', cover:'', genre:'', status:'possede', read:false, dateRead:'', rating:0, notes:'commune', summary:'', addedAt:1, updatedAt:1000}], series:{}, goals:{monthly:2, yearly:24, updatedAt:1}, libs:{l1:{name:'Bibliothèque 1', nameAt:1}, l2:{name:'Bibliothèque 2', nameAt:1}}, tomb:{b:{}}, mergeLog:[]};
+    await seed(A, base); await seed(B, JSON.parse(JSON.stringify(base)));
+    for (const x of [A, B]) await x.evaluate(() => saveSyncCfg({token:'ghp_test', gistId:'', lastSync:0, auto:false}));
+    ok(await A.evaluate(() => syncNow({silent:true})), 'conflit : A crée le gist');
+    ok(await B.evaluate(() => syncNow({silent:true})), 'conflit : B récupère la fiche');
+    await A.evaluate(() => { const b=getBook('fx5'); b.notes='note locale A'; b.updatedAt=Date.now(); save(); });
+    await B.evaluate(() => { const b=getBook('fx5'); b.notes='note distante B'; b.updatedAt=Date.now()+60000; save(); });
+    ok(await B.evaluate(() => syncNow({silent:true})), 'conflit : B envoie la note la plus récente');
+    ok(await A.evaluate(() => syncNow({silent:true})), 'conflit : A synchronise et perd sa note');
+    const seen = await A.evaluate(() => { openDetail(getBook('fx5')); const box=document.getElementById('dConflictBox'); const db=JSON.parse(localStorage.getItem('maBibliotheque.v1')); const loc=localStorage.getItem('maBibliotheque.local')||'';
+      return {note:getBook('fx5').notes, box:box?box.textContent:'', local:loc.includes('note locale A'), inDb:JSON.stringify(db).includes('note locale A'), conflicts:!!db.conflicts}; });
+    ok(seen.note==='note distante B' && /note locale A/.test(seen.box) && seen.local && !seen.inDb && !seen.conflicts && /C.est noté/.test(seen.box), 'encart local en lecture seule, hors gist/données', seen);
+    const gist = JSON.stringify(GHS.GIST&&GHS.GIST.files||{});
+    ok(!gist.includes('note locale A') && gist.includes('note distante B'), 'le gist ne contient pas la valeur écartée');
+    await A.evaluate(() => { const b=document.getElementById('dConflictOk'); b.scrollIntoView({block:'center'}); b.click(); }); await W(200);
+    const gone = await A.evaluate(() => !document.getElementById('dConflictBox') && !(localState().conflicts&&localState().conflicts.fx5));
+    ok(gone, '« C’est noté » retire l’encart');
+    ok(A.errs.length+B.errs.length===0, 'conflit : aucune erreur JS', [A.errs, B.errs]);
+    await ctxA.close(); await ctxB.close(); }
 
   await br.close(); server.close();
   console.log(out.join('\n')); console.log(`\n${pass} réussis, ${fail} échoués`); process.exit(fail ? 1 : 0);
