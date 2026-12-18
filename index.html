@@ -941,7 +941,7 @@ button.pill.dir{padding:7px 11px;font-weight:700;color:var(--gold2)}
 // clé à part (PREMIUM_KEY) : il n'entre pas dans l'export de la bibliothèque.
 const KEY = 'maBibliotheque.v1';
 const DATA_VERSION = 3;
-const APP_VERSION = '4.5.0';
+const APP_VERSION = '4.5.1';
 const TYPES = ['Livre','Manga','BD','Autre'];
 const TYPE_ICON = {Livre:'📕',Manga:'🍥',BD:'💬',Autre:'📄'};
 const STATUS_LBL = {possede:'Possédé',envie:'Liste d’envies'};
@@ -994,6 +994,8 @@ function isoDate(s){ s=String(s||'').trim(); let y,m,d=1, x;
   else if((x=s.match(/^(\d{1,2})[\/.-](\d{4})$/))){ y=+x[2]; m=+x[1]; }
   else return '';
   if(!(y>=1000&&y<=9999&&m>=1&&m<=12&&d>=1&&d<=31)) return '';
+  const dt=new Date(Date.UTC(y,m-1,d)); // rejette 31/02, 31/04, 29/02 non bissextile
+  if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==m-1||dt.getUTCDate()!==d) return '';
   return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'); }
 const deMois=ym=>{ const n=MOIS_L[+ym.slice(5,7)-1]; return (/^[aeiouéèêâ]/.test(n)?'d’':'de ')+n+' '+ym.slice(0,4); };
 const moisAn=iso=>iso?MOIS_L[+iso.slice(5,7)-1]+' '+iso.slice(0,4):'';
@@ -1056,6 +1058,8 @@ function premiumAccess(s){
   const now=typeof s.now==='number'?s.now:0;
   return typeof s.graceUntil==='number' && s.graceUntil>now;
 }
+// Referrer de l'app Play uniquement. Un android-app:// (Gmail, Custom Tab) ne doit pas verrouiller les stats du site.
+function playReferrer(ref){ ref=String(ref||''); const p='android-app://io.github.blood63.mabibliotheque'; if(!ref.startsWith(p)) return false; const c=ref.charAt(p.length); return !c||c==='/'||c==='?'||c==='#'; }
 function grantOwnerPremiumIfExisting(){
   let cur=null; try{ cur=JSON.parse(localStorage.getItem(PREMIUM_KEY)||'null'); }catch(e){}
   if(cur&&cur.owner) return;
@@ -1158,13 +1162,60 @@ function mergeDB(L,R){
   const mergeLog=[...ml.values()].sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,30);
   return Object.assign({},R,L,{version:Math.max(L.version||1,R.version||1,DATA_VERSION),books,series,goals,libs,tomb,serAlias,serStatus,mergeLog});
 }
+// Import « Remplacer » : pierre tombale sur chaque id local absent du fichier, pour que la synchro ne les ramène pas.
+function tombstoneMissing(local, inc, now){
+  const keep=new Set(((inc&&inc.books)||[]).map(b=>b&&b.id).filter(Boolean));
+  const base=Object.assign({}, (inc&&inc.tomb&&inc.tomb.b)||{});
+  const ts=now||Date.now();
+  for(const b of (local&&local.books)||[]){ if(b&&typeof b.id==='string'&&b.id&&!keep.has(b.id)) base[b.id]=Math.max(+base[b.id]||0, ts, (+b.updatedAt||0)+1); }
+  for(const [id,t] of Object.entries((local&&local.tomb&&local.tomb.b)||{})){ if(id&&!keep.has(id)) base[id]=Math.max(+base[id]||0, +t||0); }
+  for(const id of keep) delete base[id];
+  if(inc&&typeof inc==='object') inc.tomb=Object.assign({b:{}}, inc.tomb||{}, {b:base});
+  return base;
+}
 
 /* ---------- Store ---------- */
 let DB;
-function load(){ try{ const r=localStorage.getItem(KEY); DB=r?JSON.parse(r):null; }catch(e){ DB=null; }
-  if(!DB||typeof DB!=='object'||!Array.isArray(DB.books)){ DB=emptyDB(); save(); return; }
+let pendingCorrupt=null; // chaîne illisible conservée : on n'écrit une base vide qu'après échec de la restauration
+let lastRaw=null; // dernière chaîne écrite par CETTE fenêtre (une autre fenêtre a un localStorage différent)
+function stable(v){
+  if(typeof v==='undefined') return 'null';
+  if(v===null||typeof v!=='object'){ const s=JSON.stringify(v); return s===undefined?'null':s; }
+  if(Array.isArray(v)) return '['+v.map(stable).join(',')+']';
+  const keys=Object.keys(v).sort();
+  return '{'+keys.map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';
+}
+function parseDB(raw){
+  if(typeof raw!=='string'||!raw) return null;
+  try{ const o=JSON.parse(raw); if(!o||typeof o!=='object'||Array.isArray(o)||!Array.isArray(o.books)) return null; return o; }catch(e){ return null; }
+}
+// Fusionne l'état disque (autre fenêtre) dans la mémoire, en gardant les objets livre déjà tenus ici quand ils gagnent.
+function absorbDisk(disk){
+  if(!disk||!DB) return false;
+  const merged=mergeDB(disk, DB);
+  const byId=new Map((DB.books||[]).map(b=>[b.id,b]));
+  const known=new Set(['version','books','series','goals','libs','tomb','serAlias','serStatus','mergeLog']);
+  DB.books=merged.books.map(b=>{ const live=byId.get(b.id); if(live&&(+live.updatedAt||0)>=(+b.updatedAt||0)) return live; return b; });
+  DB.version=merged.version; DB.series=merged.series; DB.goals=merged.goals; DB.libs=merged.libs; DB.tomb=merged.tomb;
+  DB.serAlias=merged.serAlias; DB.serStatus=merged.serStatus; DB.mergeLog=merged.mergeLog;
+  for(const k of Object.keys(merged)) if(!known.has(k)) DB[k]=merged[k];
+  return true;
+}
+function load(){
+  lastRaw=null; pendingCorrupt=null;
+  let raw=null; try{ raw=localStorage.getItem(KEY); }catch(e){ raw=null; }
+  if(!raw){ DB=emptyDB(); save(); return; }
+  const parsed=parseDB(raw);
+  if(!parsed){
+    pendingCorrupt=raw;
+    try{ localStorage.setItem(KEY+'.illisible', raw); }catch(e){}
+    DB=emptyDB(); // mémoire seulement : la chaîne brute reste dans localStorage tant que la restauration n'a pas abouti
+    return;
+  }
+  DB=parsed;
   if((DB.version||1)<DATA_VERSION){ try{ localStorage.setItem(KEY+'.backup.v'+(DB.version||1),JSON.stringify(DB)); }catch(e){} }
-  const log=migrate(DB); save(); if(log.length) setTimeout(()=>toast('Mise à jour des données : '+log.join(' · ')),400); }
+  const log=migrate(DB); save(); if(log.length) setTimeout(()=>toast('Mise à jour des données : '+log.join(' · ')),400);
+}
 // Sauvegarde automatique avant une opération qui remplace les données (effacer, import « remplacer », restauration)
 const BK_KEY=KEY+'.backup.auto';
 // v4.2 : la copie va dans IndexedDB (ne double plus l'espace du localStorage, limité à ~5 Mo) ; repli localStorage si IndexedDB est indisponible.
@@ -1175,7 +1226,41 @@ function backupNow(reason){ if(!DB||!DB.books||!DB.books.length) return true;
   if(phIdbOk){ BK_MEM=o; idbPut('kv','backup',o).then(()=>{ try{ localStorage.removeItem(BK_KEY); }catch(e){} }).catch(()=>{ try{ localStorage.setItem(BK_KEY,JSON.stringify(o)); }catch(e){ toast('Sauvegarde automatique impossible (stockage plein)'); } }); return true; }
   try{ localStorage.setItem(BK_KEY,JSON.stringify(o)); BK_MEM=o; return true; }catch(e){ return false; } }
 function readBackup(){ if(BK_MEM) return BK_MEM; try{ return bkValid(JSON.parse(localStorage.getItem(BK_KEY)||'null')); }catch(e){ return null; } }
-function save(){ try{ localStorage.setItem(KEY,JSON.stringify(DB)); }catch(e){ toast('Stockage plein : supprime des photos de couverture ou exporte tes données.'); } }
+function save(){
+  if(!DB||pendingCorrupt) return false;
+  try{
+    let raw=null; try{ raw=localStorage.getItem(KEY); }catch(e){ raw=null; }
+    // raw === lastRaw : personne d'autre n'a écrit. Sinon, relire et fusionner avant d'écraser (deux fenêtres).
+    if(raw!==lastRaw){
+      const disk=parseDB(raw);
+      if(disk){
+        if(stable(disk)!==stable(DB)) absorbDisk(disk);
+        if(stable(disk)===stable(DB)){ lastRaw=raw; return true; }
+      }
+    }
+    const payload=JSON.stringify(DB);
+    if(payload===raw){ lastRaw=payload; return true; }
+    localStorage.setItem(KEY, payload);
+    lastRaw=payload;
+    return true;
+  }catch(e){
+    const name=e&&e.name||'';
+    const quota=name==='QuotaExceededError'||name==='NS_ERROR_DOM_QUOTA_REACHED'||e.code===22||e.code===1014;
+    toast(quota
+      ? 'Stockage plein : cette modification n’est pas enregistrée sur cet appareil. Exporte tes données en JSON (Réglages) pour ne rien perdre.'
+      : 'Enregistrement impossible : cette modification n’est pas enregistrée sur cet appareil. Exporte tes données en JSON (Réglages).');
+    return false;
+  }
+}
+function onStorage(e){
+  if(!e||e.key!==KEY||!DB||pendingCorrupt) return;
+  if(typeof e.newValue!=='string'||!e.newValue) return;
+  const before=stable(DB);
+  save();
+  if(stable(DB)===before) return;
+  dataRev++;
+  try{ if(typeof curPage==='string'&&curPage&&typeof renderAll==='function') renderAll(); }catch(err){}
+}
 let dataRev=0; function commit(){ dataRev++; save(); scheduleSync(); }
 
 /* ---------- Photos de couverture (v4.2) ----------
@@ -1222,10 +1307,47 @@ async function phInit(){
   try{ const idbBk=bkValid(await idbGet('kv','backup')); let ls=null; try{ ls=bkValid(JSON.parse(localStorage.getItem(BK_KEY)||'null')); }catch(e){}
     let best=idbBk; if(ls&&(!best||ls.at>best.at)){ await idbPut('kv','backup',ls); const back=bkValid(await idbGet('kv','backup')); if(back&&back.at===ls.at) best=back; }
     if(best){ BK_MEM=best; if(ls&&best.at>=ls.at) try{ localStorage.removeItem(BK_KEY); }catch(e){} } }catch(e){}
-  // ménage : photos qui ne servent plus à aucun livre (ni dans la sauvegarde automatique)
-  try{ const keep=phWanted(DB); const bk=readBackup(); if(bk) for(const k of phWanted(bk.db)) keep.add(k);
-    const gone=[...PH.keys()].filter(k=>!keep.has(k)); if(gone.length){ gone.forEach(k=>PH.delete(k)); await idbDel('photos',gone); } }catch(e){}
+  // Pas de ménage au démarrage : une photo absente du DB en mémoire peut venir d'une autre fenêtre encore ouverte.
   if(PH.size) renderAll(); if(curPage==='data') renderBackup();
+}
+// Purge seulement après relecture fraîche, si la photo n'est ni dans les livres, ni dans la sauvegarde, ni en mémoire.
+function phPruneKeys(keys){
+  if(!keys||!keys.length) return;
+  let fresh=null; try{ fresh=parseDB(localStorage.getItem(KEY)); }catch(e){ return; }
+  if(!fresh) return; // JSON illisible ou incertain : on ne supprime rien
+  const keep=phWanted(fresh);
+  for(const k of phWanted(DB)) keep.add(k);
+  const bk=readBackup(); if(bk) for(const k of phWanted(bk.db)) keep.add(k);
+  const gone=keys.filter(k=>phKeyOk(k)&&!keep.has(k));
+  if(!gone.length) return;
+  gone.forEach(k=>PH.delete(k));
+  idbDel('photos', gone).catch(()=>{});
+}
+async function restoreAutoBackup(){
+  let best=null;
+  try{ const o=bkValid(await idbGet('kv','backup')); if(o) best=o; }catch(e){}
+  try{ const ls=bkValid(JSON.parse(localStorage.getItem(BK_KEY)||'null')); if(ls&&(!best||(ls.at||0)>(best.at||0))) best=ls; }catch(e){}
+  if(!best||!best.db) return null;
+  try{ return JSON.parse(JSON.stringify(best.db)); }catch(e){ return null; }
+}
+async function recoverCorrupt(){
+  if(!pendingCorrupt) return false;
+  let restored=null;
+  try{ restored=await restoreAutoBackup(); }catch(e){ restored=null; }
+  if(restored&&typeof restored==='object'&&Array.isArray(restored.books)){
+    DB=restored;
+    try{ migrate(DB); }catch(e){}
+    pendingCorrupt=null;
+    const ok=save();
+    try{ grantOwnerPremiumIfExisting(); }catch(e){}
+    toast(ok?'Données locales illisibles : la sauvegarde automatique a été restaurée.':'Données locales illisibles : sauvegarde retrouvée, mais le stockage est plein. Exporte en JSON (Réglages).');
+    return true;
+  }
+  DB=emptyDB();
+  pendingCorrupt=null;
+  const ok=save();
+  toast('Données locales illisibles : une copie brute a été conservée. Bibliothèque réinitialisée.'+(ok?'':' Exporte en JSON dès que le stockage le permet.'));
+  return false;
 }
 // Synchro : fichiers du gist à envoyer / supprimer, puis photos manquantes à télécharger
 function phPlan(gist,merged){ const files={}; let size=0, more=false; const want=phWanted(merged);
@@ -1376,7 +1498,7 @@ function coverFromFile(file){ if(!file) return; const rd=new FileReader(); rd.on
 function cleanIsbn(s){ return String(s||'').replace(/[^0-9Xx]/g,'').toUpperCase(); }
 function isbnValid(s){ if(/^\d{13}$/.test(s)){ let t=0; for(let i=0;i<13;i++) t+=(+s[i])*(i%2?3:1); return t%10===0; }
   if(/^\d{9}[\dX]$/.test(s)){ let t=0; for(let i=0;i<10;i++) t+=(s[i]==='X'?10:+s[i])*(10-i); return t%11===0; } return false; }
-function isbn13(s){ s=cleanIsbn(s); if(/^\d{9}[\dX]$/.test(s)&&isbnValid(s)){ const b='978'+s.slice(0,9); let t=0; for(let i=0;i<12;i++) t+=(+b[i])*(i%2?3:1); return b+((10-t%10)%10); } return s; }
+function isbn13(s){ s=cleanIsbn(s); if(/^\d{9}[\dX]$/.test(s)){ if(!isbnValid(s)) return ''; const b='978'+s.slice(0,9); let t=0; for(let i=0;i<12;i++) t+=(+b[i])*(i%2?3:1); return b+((10-t%10)%10); } return s; }
 const isFrIsbn=s=>/^(9782|97910)/.test(s);
 function splitSeries(title){ const m=String(title||'').match(/^(.*?)[\s,.:\-–—(]*(?:tome|t\.|vol\.?|volume|n°)\s*0*(\d{1,4})\b\)?/i); if(!m||!m[1].trim()) return null;
   const ser=m[1].trim().replace(/[\s,:\-–—]+(?:[ée]dition originale|perfect edition|[ée]dition collector|nouvelle [ée]dition)$/i,'').replace(/[\s,:\-–—(]+$/,'').trim();
@@ -1402,11 +1524,17 @@ async function lookupOLSearch(isbn){ const j=await fetchJSON('https://openlibrar
   return {title:d.title+(d.subtitle&&!/^\d+$/.test(d.subtitle)?' : '+d.subtitle:''),rawTitle:d.title,author:(d.author_name||[]).join(', '),cover:d.cover_i?'https://covers.openlibrary.org/b/id/'+d.cover_i+'-M.jpg':'',publisher:(d.publisher||[])[0]||'',genre:'',src:'Open Library'}; }
 /* Google Books (sans clé : souvent bloqué par le quota, erreur 429 ignorée) */
 /* v4.5 : Google Books (quota anonyme) — après une réponse 429, on ne l'interroge plus pendant une pause (15 min, ou Retry-After, 1 h max) ; mémoire de session seulement, rien n'est enregistré.
-   Les autres catalogues prennent le relais comme avant. */
+   v4.5.1 : un 403 de quota (usageLimits / dailyLimit) déclenche la même pause. Les autres catalogues prennent le relais comme avant. */
 const GB_COOL={until:0};
 function gbPaused(){ return Date.now()<GB_COOL.until; }
+function gbPauseMs(status, body, retryAfter){
+  const quota=status===403&&/quota|usageLimits|dailyLimitExceeded|rateLimitExceeded|userRateLimitExceeded/i.test(String(body||''));
+  if(status!==429&&!quota) return 0;
+  const ra=+retryAfter;
+  return Math.min(Math.max(ra>0?ra*1000:0,15*60e3),60*60e3);
+}
 async function fetchGB(u,ms=9000){ if(gbPaused()) return null; const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),ms); let r; try{ r=await fetch(u,{signal:ctl.signal}); }catch(e){ NET.err++; return null; } finally{ clearTimeout(t); } NET.ok++;
-  if(r.status===429){ const ra=+r.headers.get('Retry-After'); GB_COOL.until=Date.now()+Math.min(Math.max(ra>0?ra*1000:0,15*60e3),60*60e3); return null; }
+  if(r.status===429||r.status===403){ let body=''; if(r.status===403){ try{ body=await r.text(); }catch(e){} } const pause=gbPauseMs(r.status, body, r.headers.get('Retry-After')); if(pause) GB_COOL.until=Date.now()+pause; return null; }
   if(!r.ok) return null; try{ return await r.json(); }catch(e){ return null; } }
 async function lookupGB(isbn){ const g=await fetchGB('https://www.googleapis.com/books/v1/volumes?q=isbn:'+isbn,7000); const v=g&&g.items&&g.items[0]&&g.items[0].volumeInfo; if(!v||!v.title) return null;
   return {title:v.title+(v.subtitle&&!/^\d+$/.test(v.subtitle)?' : '+v.subtitle:''),rawTitle:v.title,author:(v.authors||[]).join(', '),cover:((v.imageLinks&&(v.imageLinks.thumbnail||v.imageLinks.smallThumbnail))||'').replace(/^http:/,'https:').replace('&edge=curl',''),publisher:v.publisher||'',pages:v.pageCount||0,genre:(v.categories||[])[0]||'',summary:stripTxt(v.description||''),year:(v.publishedDate||'').slice(0,4),isbn:isbn13(v.industryIdentifiers?((v.industryIdentifiers.find(x=>x.type==='ISBN_13')||v.industryIdentifiers.find(x=>x.type==='ISBN_10')||{}).identifier||''):''),src:'Google Books'}; }
@@ -1577,6 +1705,8 @@ async function doLookup(){
     if($('f_type').value==='Livre'&&r.type) $('f_type').value=r.type;
     if(!dup&&!$('f_id').value&&r.series&&r.volume!=null) dup=LB().find(x=>x.series&&serKey(x.series)===serKey(r.series)&&x.volume===r.volume);
     msg.textContent='Trouvé via '+r.src+(r.publisher?' · '+r.publisher:'')+'. Vérifie et complète.'+(dup?' ⚠️ Déjà dans ta bibliothèque : « '+bookLabel(dup)+' ».':''); msg.className='small '+(dup?'orange':'green'); updForm();
+  }catch(e){
+    if(seq===lookupSeq){ msg.textContent='Catalogues injoignables'; msg.className='small orange'; }
   } finally { if(seq===lookupSeq) doLookup.busy=null; }
 }
 
@@ -1661,10 +1791,11 @@ async function readGistFile(gist){ const f=gist.files&&gist.files[GIST_FILE]; if
 async function gistLite(token,id){ if(!id) return null;
   for(let p=1;p<=10;p++){ const list=await gh(token,'/gists?per_page=100&page='+p); const g=(list||[]).find(x=>x&&x.id===id);
     if(g){ const files={}; for(const [n,f] of Object.entries(g.files||{})){ if(!f||typeof f.raw_url!=='string'||!/^https:\/\/gist\.githubusercontent\.com\//.test(f.raw_url)) return null; files[n]={filename:n,size:f.size,raw_url:f.raw_url,truncated:true}; }
-      return {id:g.id,files,lite:true}; }
+      return {id:g.id,updated_at:typeof g.updated_at==='string'?g.updated_at:'',files,lite:true}; }
     if(!list||list.length<100) return null; }
   return null; }
 let syncing=false, syncAgain=false, syncTimer=null;
+function gistRev(g){ if(!g||!g.files) return ''; const f=g.files[GIST_FILE]; return String(g.updated_at||'')+'|'+String(f&&f.raw_url||'')+'|'+String(f&&f.size!=null?f.size:''); }
 async function syncNow(opts={}){
   const c=syncCfg(); if(!c.token){ setSyncStatus('Aucun jeton enregistré : colle ton jeton GitHub ci-dessus.','red'); return false; }
   if(syncing){ syncAgain=true; return false; } syncing=true; clearTimeout(syncTimer); setSyncStatus('Synchronisation en cours…'); setDot('⏳ synchro…');
@@ -1679,11 +1810,31 @@ async function syncNow(opts={}){
     if(gist){ await relFromGist(gist); if(txt==null||!gist.lite) txt=await readGistFile(gist);
       if(txt){ try{ remote=JSON.parse(txt); }catch(e){ throw new SyncError('Le fichier du gist est illisible (JSON invalide).'); }
         if(!validImport(remote)) throw new SyncError('Le fichier du gist n’a pas le format attendu.'); phAbsorb(remote); migrate(remote); } }
-    phAbsorb(DB); const snapshot=JSON.parse(JSON.stringify(DB));
-    const merged=remote? mergeDB(snapshot,remote) : snapshot;
-    const plan=phIdbOk?phPlan(gist,merged):{files:{},more:false}; // photos nettes : fichiers séparés (les anciennes versions ne touchent qu'au fichier principal)
-    const body={files:Object.assign({[GIST_FILE]:{content:JSON.stringify(merged)}},plan.files)};
-    const same=gist&&txt!=null&&txt===body.files[GIST_FILE].content&&Object.keys(plan.files).length===0; // rien de neuf : pas de nouvelle révision du gist
+    phAbsorb(DB); let snapshot=JSON.parse(JSON.stringify(DB));
+    let merged=remote? mergeDB(snapshot,remote) : snapshot;
+    let plan=phIdbOk?phPlan(gist,merged):{files:{},more:false}; // photos nettes : fichiers séparés (les anciennes versions ne touchent qu'au fichier principal)
+    let body={files:Object.assign({[GIST_FILE]:{content:JSON.stringify(merged)}},plan.files)};
+    let same=gist&&txt!=null&&txt===body.files[GIST_FILE].content&&Object.keys(plan.files).length===0; // rien de neuf : pas de nouvelle révision du gist
+    // Course : une autre synchro a pu modifier le gist entre la lecture et le PATCH. On relit la révision et on refusionne.
+    if(gist&&!same){
+      const rev0=gistRev(gist);
+      let g2=null;
+      try{ g2=await gistLite(c.token, gist.id); }catch(e){ if(!(e instanceof SyncError)||e.status===401) throw e; }
+      if(!g2) g2=await gh(c.token,'/gists/'+encodeURIComponent(gist.id));
+      if(g2&&gistRev(g2)!==rev0){
+        const txt2=await readGistFile(g2);
+        if(txt2==null) throw new SyncError('Impossible de relire le gist modifié.');
+        let remote2; try{ remote2=JSON.parse(txt2); }catch(e){ throw new SyncError('Le fichier du gist est illisible (JSON invalide).'); }
+        if(!validImport(remote2)) throw new SyncError('Le fichier du gist n’a pas le format attendu.');
+        phAbsorb(remote2); migrate(remote2);
+        snapshot=JSON.parse(JSON.stringify(DB));
+        merged=mergeDB(snapshot, remote2);
+        gist=g2; txt=txt2;
+        plan=phIdbOk?phPlan(gist,merged):{files:{},more:false};
+        body={files:Object.assign({[GIST_FILE]:{content:JSON.stringify(merged)}},plan.files)};
+        same=txt===body.files[GIST_FILE].content&&Object.keys(plan.files).length===0;
+      }
+    }
     if(gist){ if(!same) await gh(c.token,'/gists/'+encodeURIComponent(gist.id),{method:'PATCH',body}); c.gistId=gist.id; }
     else { const g=await gh(c.token,'/gists',{method:'POST',body:Object.assign({description:'Ma bibliothèque – données (gist secret, ne pas rendre public)',public:false},body)}); c.gistId=g.id; }
     DB=mergeDB(merged,DB); // conserve une éventuelle saisie faite pendant la synchro
@@ -1774,7 +1925,8 @@ function importText(txt,name,replace){
         if(b.dateRead&&ex.dateRead&&ex.dateRead.slice(0,7)===b.dateRead.slice(0,7)) o.dateRead=ex.dateRead; // le CSV n'a que mois/année : garde le jour précis
         return normBook(o); }
       return normBook(Object.assign({},b,{id:b.id||uid(),lib:curLib,series:b.series?canonSeries(b.series,curLib):''})); })}; }
-  if(replace){ if(!confirm('Remplacer les '+DB.books.length+' livres de cet appareil par les '+inc.books.length+' du fichier ?\n(une sauvegarde automatique est gardée, restaurable dans Réglages)')) return 0; if(!backupNow('import')&&!confirm('Sauvegarde automatique impossible (stockage plein). Remplacer quand même ?')) return 0; DB=inc; }
+  migrate(inc); // CSV comme JSON : structure complète (objectifs, bibliothèques, tombes) avant d'affecter DB
+  if(replace){ if(!confirm('Remplacer les '+DB.books.length+' livres de cet appareil par les '+inc.books.length+' du fichier ?\n(une sauvegarde automatique est gardée, restaurable dans Réglages)')) return 0; if(!backupNow('import')&&!confirm('Sauvegarde automatique impossible (stockage plein). Remplacer quand même ?')) return 0; tombstoneMissing(DB, inc, Date.now()); DB=inc; }
   else { if(!confirm('Fusionner '+inc.books.length+' livre(s) du fichier avec '+(/\.json$/i.test(name)||/^\s*\{/.test(txt)?'tes bibliothèques':'« '+libName()+' »')+' ?')) return 0; DB=mergeDB(DB,inc); }
   commit(); renderAll(); toast('Import réussi : '+inc.books.length+' livre(s)'); return inc.books.length;
 }
@@ -2201,7 +2353,9 @@ function stackChart(el,labels,stacks,hi,goal){
   const tot=labels.map((_,i)=>stacks.reduce((t,s)=>t+(s.values[i]||0),0)); const hiV=Math.max(1,goal||0,...tot);
   const step=Math.max(1,Math.ceil(hiV/4)); const mx=step*4;
   const y=v=>T+ih-v/mx*ih; const xc=i=>L+iw*(i+0.5)/n; const bw=Math.min(22,iw/n*0.6);
-  let g=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Lectures par mois" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,sans-serif" font-size="11.5">`;
+  const annual=labels.length>0&&labels.every(lb=>/^\d{4}$/.test(String(lb).trim()));
+  const al=esc(annual?'Lectures par année':'Lectures par mois');
+  let g=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${al}" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,sans-serif" font-size="11.5">`;
   for(let k=0;k<=4;k++){ const yy=T+ih*k/4; g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="#22325a" stroke-dasharray="2 4"/><text x="${L-7}" y="${yy+4}" text-anchor="end" fill="#8f9bbd">${mx-step*k}</text>`; }
   if(hi>=0) g+=`<rect x="${(xc(hi)-iw/n/2+1).toFixed(1)}" y="${T-6}" width="${(iw/n-2).toFixed(1)}" height="${ih+6}" fill="#d9b45a" opacity=".1" rx="6"/>`;
   g+='<g class="bars">';
@@ -2227,8 +2381,8 @@ function readPremium(){ try{ const o=JSON.parse(localStorage.getItem(PREMIUM_KEY
 function writePremium(p){ try{ localStorage.setItem(PREMIUM_KEY, JSON.stringify(p)); }catch(e){} }
 function detectPlayApp(){
   try{
-    if(sessionStorage.getItem('mb.play')==='1') return true;
-    if((document.referrer||'').startsWith('android-app://')){ sessionStorage.setItem('mb.play','1'); return true; }
+    if(sessionStorage.getItem('mb.play')==='ok') return true;
+    if(playReferrer(document.referrer)){ sessionStorage.setItem('mb.play','ok'); return true; }
   }catch(e){}
   return false;
 }
@@ -2260,7 +2414,7 @@ async function confirmPlayToken(token){
 async function refreshPremium(){
   playApp=detectPlayApp();
   const service=await playService();
-  if(service){ playApp=true; try{ sessionStorage.setItem('mb.play','1'); }catch(e){}
+  if(service){ playApp=true; try{ sessionStorage.setItem('mb.play','ok'); }catch(e){}
     try{ const details=await service.getDetails([PREMIUM_SKU]); const hit=(details||[]).find(x=>x&&x.itemId===PREMIUM_SKU); const lbl=premiumPriceOf(hit); if(lbl) premiumPrice=lbl+' / mois'; }catch(e){}
     try{
       const purchases=await service.listPurchases();
@@ -2706,17 +2860,22 @@ function itemClick(e){
 }
 // Suppression immédiate + « Annuler » pendant 7 s (la pierre tombale est retirée et le livre restauré avec une date plus récente : la synchro le garde).
 function delBooks(list){ list=list.filter(Boolean); if(!list.length) return false; const now=Date.now(); const ids=new Set(list.map(b=>b.id)); const copies=list.map(b=>JSON.parse(JSON.stringify(b)));
+  const photos=list.map(b=>b&&b.photo).filter(phKeyOk);
   DB.books=DB.books.filter(x=>!ids.has(x.id)); ids.forEach(id=>DB.tomb.b[id]=now); commit(); renderAll(); haptic(12);
+  if(photos.length) setTimeout(()=>phPruneKeys(photos), 7500); // après le délai « Annuler » du toast (7 s)
   toast(list.length===1?'« '+bookLabel(list[0])+' » supprimé':list.length+' livres supprimés',{label:'Annuler',fn:()=>{ const t=Date.now(); for(const c of copies){ delete DB.tomb.b[c.id]; if(!getBook(c.id)) DB.books.push(normBook(Object.assign(c,{updatedAt:t}))); } commit(); renderAll(); toast(copies.length===1?'Suppression annulée':copies.length+' livres restaurés'); }});
   return true; }
 function delBook(b){ return delBooks([b]); }
 function clearFilters(){ ['q','fType','fRead','fStatus','fSeries','fFormat'].forEach(id=>$(id).value=''); saveSortPref({k:'added',dir:SORT_DEF.added}); $('fSort').value='added'; libLimit=LIB_PAGE; renderLib(); }
 
 /* ---------- Init ---------- */
-function init(){
+async function init(){
   grantOwnerPremiumIfExisting();
   playApp=detectPlayApp();
-  load(); phInit(); setTimeout(storePersist,3000); { const l=uiPref('lib','l1'); curLib=LIB_IDS.includes(l)?l:'l1'; }
+  load();
+  if(pendingCorrupt) await recoverCorrupt();
+  window.addEventListener('storage', onStorage);
+  phInit(); setTimeout(storePersist,3000); { const l=uiPref('lib','l1'); curLib=LIB_IDS.includes(l)?l:'l1'; }
   $('f_type').innerHTML=TYPES.map(t=>`<option>${t}</option>`).join('');
   $('fType').innerHTML='<option value="">Type</option>'+TYPES.map(t=>`<option>${t}</option>`).join('');
   $('fsType').innerHTML='<option value="">Tous types</option>'+TYPES.map(t=>`<option>${t}</option>`).join('');
