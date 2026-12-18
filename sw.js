@@ -1,4 +1,4 @@
-const CACHE = 'ma-bibliotheque-v20';
+const CACHE = 'ma-bibliotheque-v21';
 const COVERS = 'ma-bibliotheque-covers-v2'; // v1 (trop large : toutes les images BnF) supprimé à l'activation
 const COVERS_MAX = 400; // au-delà, les plus anciennes entrées sont retirées
 const ASSETS = ['./', './index.html', './confidentialite.html', './releases.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
@@ -35,7 +35,8 @@ self.addEventListener('fetch', e => {
     const isFont = FONT_HOSTS.includes(url.hostname);
     if (isCover || isFont) {
       e.respondWith(caches.open(isFont ? FONTS : COVERS).then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => {
-        if (r.ok || r.type === 'opaque') { const p = c.put(e.request, r.clone()).then(() => isFont ? null : trimCovers(c)).catch(() => {}); e.waitUntil(p); }
+        // Réponse ok seulement : pas de mise en cache d'une erreur ni d'une réponse opaque (no-cors, statut 0).
+        if (r.ok) { const p = c.put(e.request, r.clone()).then(() => isFont ? null : trimCovers(c)).catch(() => {}); e.waitUntil(p); }
         return r;
       }))));
     }

@@ -103,7 +103,8 @@ function parseBnf(xml,name){ const vols={}; for(const rec of String(xml||'').spl
     const vs=(mx(rec,'461','v')[0]||mx(rec,'200','h')[0]||'').match(/\d+/); if(!vs) continue; const v=+vs[0]; if(!(v>0&&v<2000)) continue;
     const y=((mx(rec,'214','d')[0]||mx(rec,'210','d')[0]||'').match(/(19|20)\d\d/)||[])[0]; const o={v,out:1}; if(y) o.y=y; const i=isbn13(mx(rec,'010','a')[0]); if(i) o.isbn=i; vols[v]=Object.assign(vols[v]||{},o); }
   return vols; }
-async function fromBnf(ctx,name,year){ const w=words(name); if(!w) return null; const ys=[year-2,year-1,year].join(' ');
+function bnfYears(year, nowMs){ const y=+year||0; const p=parisParts(typeof nowMs==='number'?nowMs:Date.now()); const ys=[y-2,y-1,y]; if(p.m>=11) ys.push(y+1); return ys; }
+async function fromBnf(ctx,name,year){ const w=words(name); if(!w) return null; const now=ctx&&typeof ctx.now==='function'?ctx.now():Date.now(); const ys=bnfYears(year, now).join(' ');
   const q=new URLSearchParams({version:'1.2',operation:'searchRetrieve',recordSchema:'unimarcXchange',maximumRecords:'50',query:'bib.title all "'+w.replace(/"/g,'')+'" and bib.date any "'+ys+'"'});
   const x=await retryFetch(ctx,'text',BNF_SRU+'?'+q.toString()); if(x==null) return null; return {vols:parseBnf(x,name)}; }
 
@@ -213,5 +214,5 @@ function lastTuesday6(now){ const p=parisParts(now); const base=Date.UTC(p.y,p.m
 function parisToday(now){ const p=parisParts(now); return p.y+'-'+String(p.m).padStart(2,'0')+'-'+String(p.d).padStart(2,'0'); }
 
 return {VERSION,FILE,DATA_FILE,UA,LIBS,norm,baseKey,serKey,sameSeries,isbn13,isbn10,covers,wDate,tplBlocks,tplParams,parseTomes,parseInfobox,titleKey,parseBnf,bnfRecSeries,
-  retryFetch,bkCacheSize:()=>BK.size,_bk:BK,APIFY_SRC,parseApify,apifyEnrich,fromWikipedia,fromBnf,watchList,wanted,fetchSeries,refreshAll,mergeReleases,cleanRel,viewFor,weekRange,weekCount,parisParts,parisToUTC,lastTuesday6,parisToday};
+  retryFetch,bkCacheSize:()=>BK.size,_bk:BK,APIFY_SRC,parseApify,apifyEnrich,fromWikipedia,fromBnf,bnfYears,watchList,wanted,fetchSeries,refreshAll,mergeReleases,cleanRel,viewFor,weekRange,weekCount,parisParts,parisToUTC,lastTuesday6,parisToday};
 });

@@ -37,7 +37,11 @@ function DBFIX(n = 60) { const now = Date.now(), D = 864e5, books = [];
     await p.setRequestInterception(true);
     p.on('request', r => { const u = r.url(); if (u.startsWith(BASE) || u.startsWith('data:') || u.startsWith('blob:')) return r.continue();
       if (GHS && GHS.handle(r)) return; const h = new URL(u).hostname;
-      if (/googleapis\.com$/.test(h) && /\/books\//.test(u)) { hits.gb++; return r.respond(GB_MODE === 429 ? {status:429, headers:CORS, body:'{"error":{"code":429}}'} : {status:200, headers:CORS, body:'{"items":[]}'}); }
+      if (/googleapis\.com$/.test(h) && /\/books\//.test(u)) { hits.gb++;
+        if (GB_MODE === '403q') return r.respond({status:403, headers:CORS, body:'{"error":{"errors":[{"domain":"usageLimits","reason":"dailyLimitExceeded"}],"code":403,"message":"Quota exceeded"}}'});
+        if (GB_MODE === '403') return r.respond({status:403, headers:CORS, body:'{"error":{"code":403,"message":"forbidden"}}'});
+        return r.respond(GB_MODE === 429 ? {status:429, headers:CORS, body:'{"error":{"code":429}}'} : {status:200, headers:CORS, body:'{"items":[]}'}); }
+      if (/nocache500/.test(u)) return r.respond({status:500, headers:{'content-type':'image/png', ...CORS}, body:PNG});
       hits.other.push(h);
       if (/\.(png|jpe?g|gif)(\?|$)/.test(u) || /\/couverture|\/b\/(id|isbn)\//.test(u) || /amazon/.test(h)) return r.respond({status:200, headers:{'content-type':'image/png', ...CORS}, body:PNG});
       if (/fonts\.googleapis/.test(h)) return r.respond({status:200, headers:{'content-type':'text/css', ...CORS}, body:'/* police simulée */'});
@@ -54,6 +58,7 @@ function DBFIX(n = 60) { const now = Date.now(), D = 864e5, books = [];
   out.push('1. Chargement, version, pages');
   { const ctx = await br.createBrowserContext(), p = await page(ctx); await seed(p);
     const st = await p.evaluate(() => ({v:APP_VERSION, n:DB.books.length, title:document.title}));
+    ok(VER === '4.5.1' && SWC === 'ma-bibliotheque-v21', 'version 4.5.1 et cache ma-bibliotheque-v21', {VER, SWC});
     ok(VER && st.v === VER, 'version de l\'application = version du code (' + VER + ')', st); ok(/^ma-bibliotheque-v\d+$/.test(SWC || ''), 'cache du service worker : ' + SWC); ok(st.n === 60, '60 livres fictifs chargés', st.n);
     for (const pg of ['home', 'lib', 'series', 'stats', 'data', 'home']) { await p.evaluate(x => show(x), pg); await W(250); }
     await p.evaluate(() => { openDetail(getBook('fx3')); }); await W(700); const d = await p.evaluate(() => ({open:document.body.classList.contains('detail-open'), t:document.getElementById('dTitle').textContent})); ok(d.open && /Roman fictif/.test(d.t), 'fiche détail d\'un livre ouverte', d);
@@ -128,6 +133,183 @@ function DBFIX(n = 60) { const now = Date.now(), D = 864e5, books = [];
     await p.setOfflineMode(true); await p.reload({waitUntil:'load'}); await W(1500);
     const o = await p.evaluate(() => ({n:DB.books.length, v:APP_VERSION, home:!!document.querySelector('#p-home.on')})); ok(o.n === 60 && o.v === VER && o.home, 'hors ligne : l\'appli se recharge avec ses données', o);
     ok(p.errs.length === 0, 'hors ligne : aucune erreur JS', p.errs); await ctx.close(); }
+
+  // ---------- 7. Lot 1 : fenêtres, import, course de synchro, photos, Play, quota, ISBN ----------
+  out.push('7. Lot 1 — deux fenêtres, JSON illisible, import, course gist');
+  { const ctx = await br.createBrowserContext(), A = await page(ctx), B = await page(ctx);
+    await seed(A, DBFIX(2));
+    await B.goto(BASE + 'index.html', {waitUntil:'networkidle0'});
+    await B.waitForFunction(() => DB && DB.books && DB.books.length === 2);
+    await A.evaluate(() => { DB.books.push(normBook({id:'winA', title:'Fenêtre A', type:'Livre', status:'possede', lib:'l1', addedAt:Date.now(), updatedAt:Date.now()})); commit(); });
+    await B.waitForFunction(() => DB.books.some(b => b.id === 'winA'), {timeout:8000});
+    await B.evaluate(() => { const b = getBook('fx0'); b.notes = 'depuis B'; b.updatedAt = Date.now(); commit(); });
+    await A.waitForFunction(() => { const b = getBook('fx0'); return b && b.notes === 'depuis B' && DB.books.some(x => x.id === 'winA'); }, {timeout:8000});
+    const both = await A.evaluate(() => { const raw = JSON.parse(localStorage.getItem('maBibliotheque.v1')); return raw.books.some(b => b.id === 'winA') && raw.books.some(b => b.id === 'fx0' && b.notes === 'depuis B'); });
+    ok(both, 'deux fenêtres : fusion avant écriture, aucune n’écrase l’autre', both);
+    ok(A.errs.length + B.errs.length === 0, 'deux fenêtres : aucune erreur JS', A.errs.concat(B.errs));
+    await ctx.close(); }
+
+  { const ctx = await br.createBrowserContext(), p = await page(ctx); await seed(p, DBFIX(3));
+    await p.evaluate(() => { localStorage.removeItem('maBibliotheque.v1.backup.auto'); localStorage.setItem('maBibliotheque.v1', '{"books":"non"}'); });
+    await p.reload({waitUntil:'networkidle0'});
+    await p.waitForFunction(() => document.getElementById('verInfo') && /4\.5\.1/.test(document.getElementById('verInfo').textContent), {timeout:8000});
+    const bad = await p.evaluate(() => ({n:DB.books.length, raw:localStorage.getItem('maBibliotheque.v1.illisible'), saved:localStorage.getItem('maBibliotheque.v1')}));
+    ok(bad.n === 0 && bad.raw === '{"books":"non"}' && JSON.parse(bad.saved).books.length === 0, 'JSON illisible sans sauvegarde : copie brute gardée, base vide seulement ensuite', bad);
+    const bkDb = await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('maBibliotheque.v1')); d.books = [{id:'sauve', title:'Restauré', type:'Livre', status:'possede', lib:'l1', addedAt:1, updatedAt:1}]; return d; });
+    await p.evaluate(async (d) => { await idbPut('kv', 'backup', {at:Date.now(), reason:'test', db:d}); localStorage.setItem('maBibliotheque.v1', '{cassé'); }, bkDb);
+    await p.reload({waitUntil:'networkidle0'});
+    await p.waitForFunction(() => DB && DB.books && DB.books.some(b => b.id === 'sauve'), {timeout:8000});
+    const raw2 = await p.evaluate(() => localStorage.getItem('maBibliotheque.v1.illisible'));
+    ok(raw2 === '{cassé', 'restauration IndexedDB : la chaîne illisible est conservée', raw2);
+    ok(p.errs.length === 0, 'JSON illisible : aucune erreur JS', p.errs); await ctx.close(); }
+
+  { const GHS = require('./fakegh')(); const ctx = await br.createBrowserContext(), p = await page(ctx, GHS); await seed(p, DBFIX(3));
+    await p.evaluate(() => saveSyncCfg({token:'ghp_test', gistId:'', lastSync:0, auto:false}));
+    ok(await p.evaluate(() => syncNow({silent:true})), 'import : gist factice créé');
+    const rep = await p.evaluate(() => {
+      const keep = JSON.parse(JSON.stringify(getBook('fx0')));
+      const inc = {version:3, books:[keep], series:{}, goals:{monthly:4, yearly:null, updatedAt:Date.now()}, libs:JSON.parse(JSON.stringify(DB.libs)), tomb:{b:{}}};
+      const n = importText(JSON.stringify(inc), 'import.json', true);
+      return {n, fx1:!!getBook('fx1'), tomb:DB.tomb.b.fx1 > 0, monthly:DB.goals.monthly, nBooks:DB.books.length};
+    });
+    ok(rep.n === 1 && rep.nBooks === 1 && !rep.fx1 && rep.tomb && rep.monthly === 4, 'import Remplacer : pierre tombale + objectifs du fichier', rep);
+    ok(await p.evaluate(() => syncNow({silent:true})), 'import : synchro après remplacement');
+    const g = JSON.parse(GHS.GIST.files['ma-bibliotheque-data.json']);
+    ok(!g.books.some(b => b.id === 'fx1') && g.books.some(b => b.id === 'fx0') && g.tomb && g.tomb.b && g.tomb.b.fx1, 'le gist ne ramène pas le livre remplacé', g.books.map(b => b.id));
+    const merged = await p.evaluate(() => {
+      const old = {version:3, books:[{id:'fx1', title:'Ancien', type:'Livre', status:'possede', updatedAt:1}, {id:'fx0', title:'Garde', type:'Livre', status:'possede', updatedAt:1}], series:{}, tomb:{b:{}}, goals:{monthly:2, updatedAt:1}, libs:DB.libs};
+      const m = mergeDB(old, JSON.parse(JSON.stringify(DB)));
+      return {fx1:m.books.some(b => b.id === 'fx1'), fx0:m.books.some(b => b.id === 'fx0')};
+    });
+    ok(merged.fx0 && !merged.fx1, 'fusion avec un gist ancien : la pierre tombale gagne', merged);
+    const csv = await p.evaluate(() => {
+      const n = importText('Titre;Auteur\nSeul roman;Auteur Z\n', 'livres.csv', true);
+      return {n, len:DB.books.length, monthly:DB.goals && DB.goals.monthly, libs:!!(DB.libs && DB.libs.l1 && DB.libs.l1.name), ver:DB.version, tombs:Object.keys(DB.tomb.b).length};
+    });
+    ok(csv.n === 1 && csv.len === 1 && csv.monthly === 5 && csv.libs && csv.ver >= 3 && csv.tombs >= 1, 'CSV Remplacer passe par migrate (objectifs, bibliothèques) et tombe les anciens ids', csv);
+    const listsBefore = GHS.lists;
+    GHS.mutateAt = GHS.lists + 2;
+    GHS.mutateFn = S => S.change(gs => {
+      const data = JSON.parse(gs.files['ma-bibliotheque-data.json']);
+      data.books.push({id:'raceB', lib:'l1', type:'Livre', format:'papier', title:'Livre course', author:'Z', series:'', volume:null, isbn:'', cover:'', genre:'', status:'possede', read:false, dateRead:'', rating:null, notes:'', summary:'', addedAt:Date.now(), updatedAt:Date.now()});
+      gs.files['ma-bibliotheque-data.json'] = JSON.stringify(data);
+    });
+    const raced = await p.evaluate(async () => { const b = getBook(DB.books[0].id); b.notes = 'course locale'; b.updatedAt = Date.now(); save(); return syncNow({silent:true}); });
+    const after = JSON.parse(GHS.GIST.files['ma-bibliotheque-data.json']);
+    ok(GHS.lists === listsBefore + 2, 'course : une relecture de la liste juste avant le PATCH', {before:listsBefore, after:GHS.lists, mutateAt:listsBefore + 2});
+    ok(raced && after.books.some(b => b.id === 'raceB') && after.books.some(b => b.notes === 'course locale'), 'course de synchro : relecture du gist avant PATCH, les deux écritures restent', {raced, ids:after.books.map(b => b.id), notes:after.books.map(b => b.notes)});
+    ok(p.errs.length === 0, 'import / course : aucune erreur JS', p.errs); await ctx.close(); }
+
+  out.push('8. Lot 1 — photos, Play, Google Books 403, ISBN, quota, graphique');
+  { const ctx = await br.createBrowserContext(), p = await page(ctx); await seed(p, DBFIX(2));
+    const ph = await p.evaluate(async () => {
+      const u = 'data:image/jpeg;base64,/9j/AAAA';
+      const stored = await phStore('pmabcd123xyz', u);
+      DB.books.push(normBook({id:'ph1', title:'Avec photo', type:'Livre', status:'possede', lib:'l1', photo:'pmabcd123xyz', cover:u, addedAt:1, updatedAt:1}));
+      save();
+      return stored;
+    });
+    ok(ph === true, 'photo HD stockée');
+    await p.reload({waitUntil:'networkidle0'});
+    await p.waitForFunction(() => PH && PH.has('pmabcd123xyz'), {timeout:8000});
+    ok(true, 'démarrage : une photo IndexedDB n’est pas purgée aveuglément');
+    const kept = await p.evaluate(async () => { phPruneKeys(['pmabcd123xyz']); return PH.has('pmabcd123xyz'); });
+    ok(kept, 'purge : photo encore référencée par un livre conservée', kept);
+    const gone = await p.evaluate(() => { delBooks([getBook('ph1')]); const still = PH.has('pmabcd123xyz'); phPruneKeys(['pmabcd123xyz']); return {still, after:PH.has('pmabcd123xyz')}; });
+    ok(gone.still === true && gone.after === false, 'purge seulement après suppression locale effective', gone);
+
+    const det = await p.evaluate(() => ({
+      gmail:playReferrer('android-app://com.google.android.gm'),
+      pkg:playReferrer('android-app://io.github.blood63.mabibliotheque'),
+      evil:playReferrer('android-app://io.github.blood63.mabibliotheque.evil'),
+      legacy:(()=>{ sessionStorage.setItem('mb.play','1'); const v=detectPlayApp(); sessionStorage.removeItem('mb.play'); return v; })(),
+      badIsbn:isbn13('2723488153'), okIsbn:isbn13('2723488152'),
+      feb:isoDate('31/02/2027'), leap:isoDate('29/02/2024'),
+      bnfNov:MBRel.bnfYears(2026, Date.UTC(2026,10,15,12,0,0)).join(','),
+      bnfOct:MBRel.bnfYears(2026, Date.UTC(2026,9,15,12,0,0)).join(',')
+    }));
+    ok(det.gmail === false && det.pkg === true && det.evil === false && det.legacy === false, 'Play : pas tout android-app://, paquet exact, ancien drapeau « 1 » ignoré', det);
+    ok(det.badIsbn === '' && det.okIsbn === '9782723488150' && det.feb === '' && det.leap === '2024-02-29', 'ISBN-10 invalide et 31/02 rejetés dans la page', det);
+    ok(det.bnfNov === '2024,2025,2026,2027' && det.bnfOct === '2024,2025,2026', 'BnF novembre / octobre', det);
+    const sessionPlay = await p.evaluate(async () => {
+      sessionStorage.removeItem('mb.play'); playApp = false;
+      window.getDigitalGoodsService = async () => ({getDetails:async () => [], listPurchases:async () => []});
+      await refreshPremium();
+      return {play:playApp, flag:sessionStorage.getItem('mb.play')};
+    });
+    ok(sessionPlay.play === true && sessionPlay.flag === 'ok', 'getDigitalGoodsService réel active le mode Play', sessionPlay);
+
+    hits.gb = 0; GB_MODE = '403q';
+    const q403 = await p.evaluate(async () => { GB_COOL.until = 0; const r1 = await lookupGB('9782070408504'); const paused = gbPaused(); const r2 = await lookupGB('9782253006329'); return {r1, paused, until:GB_COOL.until - Date.now(), r2}; });
+    ok(q403.r1 === null && q403.r2 === null && q403.paused && q403.until > 14 * 60e3 && hits.gb === 1, '403 quota Google Books : même pause qu’un 429, une seule requête', [q403, hits.gb]);
+    hits.gb = 0; GB_MODE = '403';
+    const nq = await p.evaluate(async () => { GB_COOL.until = 0; await lookupGB('9782070408504'); const paused = gbPaused(); await lookupGB('9782253006329'); return paused; });
+    ok(nq === false && hits.gb === 2, '403 sans quota : pas de pause, les requêtes continuent', [nq, hits.gb]);
+    GB_MODE = 429;
+
+    const look = await p.evaluate(async () => {
+      const orig = lookupISBN;
+      lookupISBN = () => { throw new Error('coupure'); };
+      doLookup.busy = null;
+      document.getElementById('f_isbn').value = '9782723488150';
+      try { await doLookup(); } catch (e) {}
+      const msg = document.getElementById('lookupMsg').textContent;
+      const busy = doLookup.busy;
+      lookupISBN = async () => ({title:'Livre fictif', src:'Test', author:'A'});
+      document.getElementById('f_isbn').value = '9782723488150';
+      await doLookup();
+      const msg2 = document.getElementById('lookupMsg').textContent;
+      lookupISBN = orig;
+      return {msg, busy, msg2};
+    });
+    ok(look.msg === 'Catalogues injoignables' && look.busy == null && /Trouvé via Test/.test(look.msg2), 'doLookup : catch, message, busy libéré', look);
+
+    const quota = await p.evaluate(() => {
+      const orig = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(k, v){ if (k === 'maBibliotheque.v1') throw new DOMException('quota', 'QuotaExceededError'); return orig.call(this, k, v); };
+      let res;
+      try {
+        const b = getBook('fx0'); const prev = b.notes; b.notes = 'ne doit pas passer pour enregistré'; b.updatedAt = Date.now();
+        const okSave = save();
+        const msg = document.getElementById('toast').textContent;
+        res = {okSave, msg, notes:JSON.parse(localStorage.getItem('maBibliotheque.v1')).books.find(x => x.id === 'fx0').notes, prev};
+      } finally { Storage.prototype.setItem = orig; }
+      return res;
+    });
+    ok(quota.okSave === false && /pas enregistr/.test(quota.msg) && /JSON/.test(quota.msg) && quota.notes !== 'ne doit pas passer pour enregistré', 'QuotaExceededError : avertissement, disque inchangé', quota);
+
+    await p.evaluate(() => { playApp = false; sessionStorage.removeItem('mb.play'); show('stats'); }); await W(300);
+    const aria = await p.evaluate(() => ({m:(document.querySelector('#chMonth svg') || {}).getAttribute && document.querySelector('#chMonth svg').getAttribute('aria-label'), y:(document.querySelector('#chYear svg') || {}).getAttribute && document.querySelector('#chYear svg').getAttribute('aria-label')}));
+    ok(aria.m === 'Lectures par mois' && aria.y === 'Lectures par année', 'graphique annuel : aria-label adapté', aria);
+    ok(p.errs.length === 0, 'lot 1 (page) : aucune erreur JS', p.errs); await ctx.close(); }
+
+  out.push('9. Cache du service worker : pas les réponses en erreur');
+  { const ctx = await br.createBrowserContext(), p = await page(ctx); await seed(p); await p.evaluate(() => navigator.serviceWorker.ready); await p.reload({waitUntil:'networkidle0'});
+    await p.waitForFunction(() => navigator.serviceWorker.controller);
+    const swT = br.targets().find(t => t.type() === 'service_worker' && /sw\.js/.test(t.url()));
+    ok(!!swT, 'cible service worker pour intercepter sans réseau réel', swT && swT.url());
+    const cdp = await swT.createCDPSession();
+    await cdp.send('Fetch.enable', {patterns:[{urlPattern:'*://covers.openlibrary.org/*', requestStage:'Request'}]});
+    const paused = [];
+    cdp.on('Fetch.requestPaused', async ev => {
+      const status = /nocache500/.test(ev.request.url) ? 500 : 200;
+      paused.push(status + ' ' + ev.request.url.slice(-32));
+      try { await cdp.send('Fetch.fulfillRequest', {requestId:ev.requestId, responseCode:status, responseHeaders:[{name:'Content-Type', value:'image/png'},{name:'Access-Control-Allow-Origin', value:'*'},{name:'Cache-Control', value:'no-store'}], body:PNG.toString('base64')}); }
+      catch (e) { paused.push('fail '+e.message); try { await cdp.send('Fetch.failRequest', {requestId:ev.requestId, errorReason:'Failed'}); } catch (e2) {} }
+    });
+    const cache = await p.evaluate(async () => {
+      const img = src => new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res('load'); im.onerror = () => res('err'); im.src = src; });
+      const badSt = await img('https://covers.openlibrary.org/b/id/nocache500-M.jpg');
+      const goodSt = await img('https://covers.openlibrary.org/b/id/okcache777-M.jpg');
+      await new Promise(r => setTimeout(r, 400));
+      const c = await caches.open('ma-bibliotheque-covers-v2');
+      const entries = [];
+      for (const req of await c.keys()) { if (!/nocache500|okcache777/.test(req.url)) continue; const res = await c.match(req); entries.push({url:req.url.slice(-24), status:res && res.status, type:res && res.type}); }
+      return {badSt, goodSt, entries};
+    });
+    try { await cdp.detach(); } catch (e) {}
+    ok(!cache.entries.some(e => /nocache500/.test(e.url)) && cache.entries.some(e => /okcache777/.test(e.url) && e.status === 200) && paused.some(x => x.startsWith('500')), 'réponse 500 non mise en cache, réponse ok mise en cache', {cache, paused});
+    ok(p.errs.length === 0, 'cache SW : aucune erreur JS', p.errs); await ctx.close(); }
 
   await br.close(); server.close();
   console.log(out.join('\n')); console.log(`\n${pass} réussis, ${fail} échoués`); process.exit(fail ? 1 : 0);

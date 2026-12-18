@@ -8,7 +8,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const REL = require(path.join(ROOT, 'releases.js'));
 
 function slice(from, to) { const i = html.indexOf(from), j = html.indexOf(to, i + 1); if (i < 0 || j < 0) throw new Error('repère introuvable : ' + (i < 0 ? from : to)); return html.slice(i, j); }
-const code = slice("const KEY = 'maBibliotheque.v1'", '/* ---------- Agrégats') + '\n' + slice('/* ---------- ISBN', '\nconst isFrIsbn');
+const code = slice("const KEY = 'maBibliotheque.v1'", '/* ---------- Agrégats') + '\n' + slice('/* ---------- ISBN', '\nconst isFrIsbn') + '\n' + slice('function gbPauseMs', 'async function lookupGB');
 const store = {};
 const sandbox = {
   console, Intl, Date, Math, JSON, Map, Set, WeakMap, Promise, URL,
@@ -17,7 +17,7 @@ const sandbox = {
   window: {}, navigator: {}, setTimeout, clearTimeout, toast() {}, scheduleSync() {}, curLib: 'l1'
 };
 vm.createContext(sandbox);
-vm.runInContext("'use strict';\n" + code + '\n;globalThis.__T={baseKey,serKey,isbn13,mergeDB,normBook,normGoals,migrate,emptyDB,phKeyOk,phWanted,phPlan,phKeyOfFile,phFile,isThumb,safeImg,setDB:d=>{DB=d;},PH,applyStart,applyPage,applyFinish,applyStop,daysBetween,readDays,premiumAccess,grantOwnerPremiumIfExisting,PREMIUM_KEY,KEY};', sandbox, { filename: 'index.html' });
+vm.runInContext("'use strict';\n" + code + '\n;globalThis.__T={baseKey,serKey,isbn13,isoDate,mergeDB,normBook,normGoals,migrate,emptyDB,phKeyOk,phWanted,phPlan,phKeyOfFile,phFile,isThumb,safeImg,setDB:d=>{DB=d;},getDB:()=>DB,pending:()=>pendingCorrupt,save,load,tombstoneMissing,playReferrer,gbPauseMs,stable,PH,applyStart,applyPage,applyFinish,applyStop,daysBetween,readDays,premiumAccess,grantOwnerPremiumIfExisting,PREMIUM_KEY,KEY};', sandbox, { filename: 'index.html' });
 const A = sandbox.__T;
 
 let n = 0, fail = 0;
@@ -36,6 +36,18 @@ t('baseKey : cache LRU cohérent (2e appel identique)', () => { for (const c of 
 t('isbn13 : ISBN-10 → ISBN-13 (appli = releases.js)', () => {
   for (const [i10, i13] of [['2723488152', '9782723488150'], ['2-7234-8815-2', '9782723488150'], ['080442957X', '9780804429573'], ['274996217X', '9782749962177']]) { assert.strictEqual(A.isbn13(i10), i13, i10); assert.strictEqual(REL.isbn13(i10), i13, 'rel ' + i10); }
   assert.strictEqual(A.isbn13('978-2-7234-8815-0'), '9782723488150'); assert.strictEqual(REL.isbn13('2723488153'), '');
+  assert.strictEqual(A.isbn13('2723488153'), '', 'ISBN-10 : clé fausse → chaîne vide');
+  assert.strictEqual(A.isbn13('9782723488151'), '9782723488151', 'ISBN-13 inchangé (seul l’ISBN-10 invalide est rejeté)');
+});
+t('isoDate : dates calendaires impossibles rejetées', () => {
+  assert.strictEqual(A.isoDate('31/02/2027'), '');
+  assert.strictEqual(A.isoDate('2027-02-31'), '');
+  assert.strictEqual(A.isoDate('31/04/2026'), '');
+  assert.strictEqual(A.isoDate('29/02/2023'), '');
+  assert.strictEqual(A.isoDate('29/02/2024'), '2024-02-29');
+  assert.strictEqual(A.isoDate('2026-12-31'), '2026-12-31');
+  assert.strictEqual(A.isoDate('02/2026'), '2026-02-01');
+  assert.strictEqual(A.isoDate(''), '');
 });
 
 /* ---- mergeDB ---- */
@@ -169,5 +181,142 @@ t('premium propriétaire : seulement si une bibliothèque ou un jeton existait d
   assert.ok(!('books' in o));
 });
 
-console.log('\n' + (n - fail) + ' / ' + n + ' tests OK');
-process.exit(fail ? 1 : 0);
+t('playReferrer : paquet Play seulement (pas Gmail, pas un préfixe hostile)', () => {
+  assert.strictEqual(A.playReferrer('android-app://io.github.blood63.mabibliotheque'), true);
+  assert.strictEqual(A.playReferrer('android-app://io.github.blood63.mabibliotheque/'), true);
+  assert.strictEqual(A.playReferrer('android-app://com.google.android.gm'), false);
+  assert.strictEqual(A.playReferrer('android-app://com.android.chrome'), false);
+  assert.strictEqual(A.playReferrer('android-app://io.github.blood63.mabibliotheque.evil'), false);
+  assert.strictEqual(A.playReferrer('https://blood63.github.io/ma-bibliotheque/'), false);
+});
+t('Google Books : 403 de quota = même pause qu’un 429, un 403 autre non', () => {
+  assert.strictEqual(A.gbPauseMs(429, '', 0), 15 * 60e3);
+  assert.strictEqual(A.gbPauseMs(429, '', 2), 15 * 60e3);
+  assert.strictEqual(A.gbPauseMs(429, '', 7200), 60 * 60e3);
+  const q = '{"error":{"errors":[{"domain":"usageLimits","reason":"dailyLimitExceeded"}],"code":403,"message":"Quota exceeded"}}';
+  assert.strictEqual(A.gbPauseMs(403, q, 0), 15 * 60e3);
+  assert.strictEqual(A.gbPauseMs(403, '{"error":{"code":403,"message":"forbidden"}}', 0), 0);
+  assert.strictEqual(A.gbPauseMs(404, q, 0), 0);
+  assert.strictEqual(A.gbPauseMs(500, '', 0), 0);
+});
+t('BnF : year+1 dès novembre (heure de Paris)', () => {
+  const nov = Date.UTC(2026, 10, 15, 12, 0, 0), oct = Date.UTC(2026, 9, 15, 12, 0, 0), dec = Date.UTC(2026, 11, 31, 22, 0, 0);
+  assert.strictEqual(REL.parisParts(nov).m, 11);
+  assert.deepStrictEqual(REL.bnfYears(2026, nov), [2024, 2025, 2026, 2027]);
+  assert.strictEqual(REL.parisParts(oct).m, 10);
+  assert.deepStrictEqual(REL.bnfYears(2026, oct), [2024, 2025, 2026]);
+  assert.deepStrictEqual(REL.bnfYears(2026, dec), [2024, 2025, 2026, 2027]);
+});
+t('tombstoneMissing : ids locaux absents du fichier, pas ceux qu’on importe', () => {
+  const local = A.emptyDB();
+  local.books = [book({ id: 'a', updatedAt: 10 }), book({ id: 'b', updatedAt: 12 })];
+  local.tomb.b.old = 4;
+  const inc = A.emptyDB();
+  inc.books = [book({ id: 'a', updatedAt: 3 })];
+  inc.tomb.b.a = 99;
+  A.tombstoneMissing(local, inc, 1000);
+  assert.ok(inc.tomb.b.b >= 1000 && inc.tomb.b.b > 12);
+  assert.ok(inc.tomb.b.old >= 4);
+  assert.ok(!('a' in inc.tomb.b), 'un livre importé ne doit pas être tombstoné');
+});
+t('save : autre fenêtre fusionnée, la référence du livre local est gardée', () => {
+  sandbox.localStorage.removeItem(A.KEY);
+  const mem = A.emptyDB();
+  mem.books = [book({ id: 'a', title: 'Ici', notes: 'v1', updatedAt: 5 })];
+  mem.goals = { monthly: 2, yearly: null, updatedAt: 50 };
+  A.setDB(mem);
+  assert.strictEqual(A.save(), true);
+  const disk = JSON.parse(sandbox.localStorage.getItem(A.KEY));
+  disk.books.push(book({ id: 'b', title: 'Autre fenêtre', updatedAt: 8 }));
+  sandbox.localStorage.setItem(A.KEY, JSON.stringify(disk));
+  mem.books[0].notes = 'v2';
+  mem.books[0].updatedAt = 9;
+  assert.strictEqual(A.save(), true);
+  const out = JSON.parse(sandbox.localStorage.getItem(A.KEY));
+  assert.ok(out.books.some(b => b.id === 'b' && b.title === 'Autre fenêtre'));
+  assert.strictEqual(out.books.find(b => b.id === 'a').notes, 'v2');
+  assert.strictEqual(A.getDB().books.find(b => b.id === 'a'), mem.books[0]);
+});
+t('save : remplacement local (lastRaw) n’est pas réécrit par l’ancien disque', () => {
+  const full = A.emptyDB();
+  full.books = [book({ id: 'a', updatedAt: 5 }), book({ id: 'b', updatedAt: 6 })];
+  full.goals = { monthly: 2, yearly: null, updatedAt: 50 };
+  A.setDB(full);
+  A.save();
+  const inc = A.emptyDB();
+  inc.books = [book({ id: 'a', updatedAt: 5 })];
+  inc.goals = { monthly: 9, yearly: null, updatedAt: 10 };
+  A.tombstoneMissing(full, inc, 1000);
+  A.setDB(inc);
+  assert.strictEqual(A.save(), true);
+  const out = JSON.parse(sandbox.localStorage.getItem(A.KEY));
+  assert.deepStrictEqual(out.books.map(b => b.id), ['a']);
+  assert.strictEqual(out.goals.monthly, 9);
+  assert.ok(out.tomb.b.b >= 1000);
+});
+t('save : QuotaExceededError n’écrit rien et ne dit pas que c’est enregistré', () => {
+  const mem = A.emptyDB();
+  mem.books = [book({ id: 'a', title: 'A', updatedAt: 2 })];
+  A.setDB(mem);
+  A.save();
+  const before = sandbox.localStorage.getItem(A.KEY);
+  const orig = sandbox.localStorage.setItem;
+  let toastMsg = '';
+  sandbox.toast = m => { toastMsg = m; };
+  sandbox.localStorage.setItem = (k, v) => { if (k === A.KEY) { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig(k, v); };
+  try {
+    mem.books[0].notes = 'perdu';
+    mem.books[0].updatedAt = 3;
+    assert.strictEqual(A.save(), false);
+    assert.strictEqual(sandbox.localStorage.getItem(A.KEY), before);
+    assert.match(toastMsg, /pas enregistr/);
+    assert.match(toastMsg, /JSON/);
+  } finally {
+    sandbox.localStorage.setItem = orig;
+    sandbox.toast = () => {};
+  }
+});
+t('load : JSON illisible ou books non tableau — pas d’écrasement immédiat', () => {
+  sandbox.localStorage.setItem(A.KEY, '{cassé');
+  A.load();
+  assert.strictEqual(sandbox.localStorage.getItem(A.KEY), '{cassé');
+  assert.strictEqual(sandbox.localStorage.getItem(A.KEY + '.illisible'), '{cassé');
+  assert.strictEqual(A.pending(), '{cassé');
+  assert.strictEqual(A.getDB().books.length, 0);
+  sandbox.localStorage.setItem(A.KEY, '{"version":3,"books":{}}');
+  A.load();
+  assert.strictEqual(sandbox.localStorage.getItem(A.KEY), '{"version":3,"books":{}}');
+  assert.ok(A.pending());
+  const okdb = A.emptyDB();
+  okdb.books = [book({ id: 'ok', title: 'Bon', updatedAt: 4 })];
+  sandbox.localStorage.setItem(A.KEY, JSON.stringify(okdb));
+  A.load();
+  assert.strictEqual(A.pending(), null);
+  assert.strictEqual(A.getDB().books[0].title, 'Bon');
+  assert.ok(Array.isArray(JSON.parse(sandbox.localStorage.getItem(A.KEY)).books));
+});
+const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+t('service worker : réponses ok seulement, cache v21, appli 4.5.1', () => {
+  assert.ok(!/r\.type\s*===\s*['"]opaque['"]/.test(sw));
+  assert.ok(/if\s*\(\s*r\.ok\s*\)/.test(sw));
+  assert.strictEqual((sw.match(/const CACHE = '([^']+)'/) || [])[1], 'ma-bibliotheque-v21');
+  assert.strictEqual((html.match(/const APP_VERSION = '([^']+)'/) || [])[1], '4.5.1');
+});
+
+(async () => {
+  n++;
+  try {
+    let seen = '';
+    const ctx = { now: () => Date.UTC(2026, 10, 15, 12, 0, 0), text: async (url) => { seen = url; return '<srw:searchRetrieveResponse></srw:searchRetrieveResponse>'; } };
+    const r = await REL.fromBnf(ctx, 'One Piece', 2026);
+    assert.ok(r && r.vols);
+    assert.ok(seen.includes('2024') && seen.includes('2025') && seen.includes('2026') && seen.includes('2027'), seen);
+    let seenOct = '';
+    const ctxOct = { now: () => Date.UTC(2026, 9, 15, 12, 0, 0), text: async (url) => { seenOct = url; return ''; } };
+    await REL.fromBnf(ctxOct, 'One Piece', 2026);
+    assert.ok(!seenOct.includes('2027'), seenOct);
+    console.log('✓ fromBnf : la requête de novembre inclut l’année suivante');
+  } catch (e) { fail++; console.error('✗ fromBnf : la requête de novembre inclut l’année suivante\n   ' + (e && e.message)); }
+  console.log('\n' + (n - fail) + ' / ' + n + ' tests OK');
+  process.exit(fail ? 1 : 0);
+})();
